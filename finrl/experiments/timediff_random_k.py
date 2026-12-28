@@ -8,32 +8,30 @@ from __future__ import annotations
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from collections import Counter
 import json
 import math
 import os
 from pathlib import Path
-import random
-import shutil
 import subprocess
 import sys
-import time
 
 import numpy as np
 import pandas as pd
 import torch
-from stable_baselines3 import PPO
 from stable_baselines3.common.vec_env import DummyVecEnv
-from stable_baselines3.common.logger import configure
+from finrl.experiments.timediff_calibration import calibrate_pilot, read_scores
+from finrl.experiments.timediff_common import (
+    BATCH, N_ENVS, N_STEPS, digest, now, parameter_hash, save_plan, se, sha, shared_sources, write_json,
+)
+from finrl.experiments.timediff_ppo import run_worker
 from finrl.experiments import timediff_scenario_pilot as original
 
 ROOT, SOURCE = original.ROOT, original.SOURCE
 CASES, EVENTS, TICKERS = original.CASES, original.EVENTS, original.TICKERS
-N_ENVS, N_STEPS, BATCH, FEE = 16, 504, 8064, .0025
+FEE = original.FEE
 K_MAX, HISTORY, HORIZON = 21, 71, 21
-now, sha, write_json, digest, se = original.now, original.sha, original.write_json, original.digest, original.se
 action_weights, transact, observations = original.action_weights, original.transact, original.observations
-EIIEWindowExtractor, parameter_hash = original.EIIEWindowExtractor, original.parameter_hash
+EIIEWindowExtractor = original.EIIEWindowExtractor
 
 
 def build_banks(out, test=False):
@@ -249,132 +247,12 @@ def validation_row(model,real,syn,train,syntrain,update):
         'train_real_full':tr['full'].tolist(),'train_synthetic_full':ts['full'].tolist()}
 
 
-def worker(job_path,stop_after=None):
-    job_path=Path(job_path);out=job_path.parent;config=json.loads(job_path.read_text())
-    torch.set_num_threads(config.get('threads',2));torch.set_num_interop_threads(1)
-    banks=Path(config['banks'])
-    real=np.load(banks/'real_train.npy',mmap_mode='r')
-    val=np.load(banks/'real_validation.npy',mmap_mode='r')
-    train=real[np.linspace(0,len(real)-1,64,dtype=int)]
-    syn=synval=syntrain=None
-    if config['group']!='R':
-        fid='H_historical' if config['group']=='H' else config['case']
-        syn=np.load(banks/f'{fid}_train.npy',mmap_mode='r')
-        synval=np.load(banks/f'{fid}_validation.npy',mmap_mode='r')
-        syntrain=syn[np.sort(np.random.default_rng(20261116).choice(len(syn),64,replace=False))]
-    controller=Controller(real,syn,config['group'],config['case_id'],config.get('pool_size',16),config['k_max'])
-    envs=[PilotEnv(controller,i) for i in range(16)]
-    vec=DummyVecEnv([lambda e=e:e for e in envs])
-    config_hash=digest(config);statepath=out/'status.json'
-    if statepath.exists():
-        prior=json.loads(statepath.read_text());assert prior['config_sha256']==config_hash
-        if prior['status']=='complete':return
-    write_json(statepath,{'status':'running','config':config,'config_sha256':config_hash,'updated_utc':now()})
-    resume=out/'resume.json';records=[];evaluations=[]
-    if resume.exists():
-        state=json.loads(resume.read_text())
-        controller.restore(state['controller'])
-        for env,value in zip(envs,state['envs']):env.restore(value)
-        model=PPO.load(out/state['checkpoint'],env=vec,device='cpu',force_reset=False)
-        model._last_obs={key:np.stack([env._obs()[key] for env in envs]) for key in ('state','last_action')}
-        model._last_episode_starts=np.array(state['last_episode_starts'],dtype=bool)
-        vec._seeds=[None]*16
-        torch.set_rng_state(torch.tensor(state['torch_rng'],dtype=torch.uint8))
-        ns=state['numpy_rng'];np.random.set_state((ns[0],np.array(ns[1],dtype=np.uint32),ns[2],ns[3],ns[4]))
-        ps=state['python_rng'];random.setstate((ps[0],tuple(ps[1]),ps[2]))
-        records=[r for r in json.loads((out/'updates.json').read_text()) if r['update']<=state['update']]
-        evaluations=[r for r in json.loads((out/'validation_returns.json').read_text()) if r['update']<=state['update']]
-        initial=json.loads((out/'initialization.json').read_text())
-        best=state['best'];age=state['pool_age'];plateau=state['plateau'];start=state['update']+1
-        before=np.array(evaluations[-1]['real'])
-    else:
-        model=PPO('MultiInputPolicy',vec,seed=0,device='cpu',n_steps=N_STEPS,batch_size=504,n_epochs=10,
-            learning_rate=3e-4,gamma=.99,gae_lambda=.95,clip_range=.2,ent_coef=0.,verbose=0,
-            policy_kwargs={'features_extractor_class':EIIEWindowExtractor,'net_arch':dict(pi=[64],vf=[64])})
-        initial={'seed':0,'policy_sha256':parameter_hash(model),'parameter_count':sum(p.numel() for p in model.policy.parameters())}
-        write_json(out/'initialization.json',initial)
-        first=validation_row(model,val,synval,train,syntrain,0);evaluations=[first]
-        before=np.array(first['real']);best=float(before.mean());age=0;plateau=0;start=1
-        model.save(out/'initial_model');model.save(out/'best_model')
-    model.set_logger(configure(str(out/'ppo'),['csv']))
-    started=time.monotonic()
-    final=min(config['updates'],stop_after) if stop_after is not None else config['updates']
-    for update in range(start,final+1):
-        replay=controller.replay_sample() if config['group']=='D' else None
-        replay_before=evaluate(model,*replay) if replay is not None else None
-        tick=time.monotonic()
-        model.learn(total_timesteps=BATCH,reset_num_timesteps=False,progress_bar=False,log_interval=1)
-        training_seconds=time.monotonic()-tick
-        assert model.num_timesteps==update*BATCH
-        tick=time.monotonic()
-        row=validation_row(model,val,synval,train,syntrain,update)
-        after=np.array(row['real']);change=after-before
-        replay_delta=evaluate(model,*replay)-replay_before if replay is not None else np.array([])
-        validation_seconds=time.monotonic()-tick
-        age+=1;rotate=False;reason='continue'
-        if config['group']=='D':
-            if config.get('adaptive'):
-                thresholds=config['adaptive'];plateau=plateau+1 if change.mean()<=thresholds['improvement_threshold'] else 0
-                if age>=thresholds['minimum_repeats'] and change.mean() < -thresholds['regression_threshold']:
-                    reason='validation_regression';rotate=True
-                elif age>=thresholds['minimum_repeats'] and plateau>=2:
-                    reason='plateau';rotate=True
-                elif age>=thresholds['maximum_repeats']:
-                    reason='maximum_repeats';rotate=True
-            elif age>=config['repeat']:
-                reason='fixed_repeat_limit';rotate=True
-        episodes=list(model.ep_info_buffer)
-        counts=np.sum([env.k_counts for env in envs],axis=0)
-        record={'update':update,'steps':model.num_timesteps,'real_validation_score':float(after.mean()),
-            'synthetic_validation_score':float(np.mean(row['synthetic'])) if row['synthetic'] else None,
-            'validation_gain':float(change.mean()),'validation_gain_se':se(change),
-            'replay_gain':float(replay_delta.mean()) if len(replay_delta) else None,
-            'replay_gain_se':se(replay_delta) if len(replay_delta) else None,
-            'pool_generation':controller.generation,'pool_age':age,'switch_reason':reason,
-            'unfinished_episodes_at_requested_switch':sum(env.day>0 for env in envs) if rotate else 0,
-            'training_seconds':training_seconds,'validation_seconds':validation_seconds,
-            'completed_real_episodes':int(sum(env.completed[0] for env in envs)),
-            'completed_synthetic_episodes':int(sum(env.completed[1] for env in envs)),
-            'actual_real_price_steps':sum(env.real_days for env in envs),
-            'actual_synthetic_price_steps':sum(env.synthetic_days for env in envs),
-            'prefix_steps':sum(env.prefix_days for env in envs),'suffix_steps':sum(env.suffix_days for env in envs),
-            'stale_pool_continuation_steps':sum(env.stale_pool_days for env in envs),
-            'completed_k_counts':counts.tolist(),'mean_completed_k':float(np.dot(counts,np.arange(22))/counts.sum()),
-            'rollout_reward_mean':float(np.mean([e['r'] for e in episodes])),
-            'rollout_suffix_reward_mean':float(np.mean([e['suffix_r'] for e in episodes])),
-            'approx_kl':float(model.logger.name_to_value.get('train/approx_kl',0))}
-        assert record['actual_real_price_steps']+record['actual_synthetic_price_steps']==model.num_timesteps
-        if config['group']!='R':
-            assert record['completed_real_episodes']==record['completed_synthetic_episodes']
-            assert all(envs[i].day==envs[i+8].day and envs[i].k==envs[i+8].k for i in range(8))
-        records.append(record);evaluations.append(row)
-        if after.mean()>best:
-            best=float(after.mean());model.save(out/'best_model')
-        if rotate:
-            controller.rotate();age=0;plateau=0
-            # Do not truncate, reset wealth, or discard partial episodes.
-            for env in envs:env.rebind_idle()
-            model._last_obs={key:np.stack([env._obs()[key] for env in envs]) for key in ('state','last_action')}
-        tick=time.monotonic();version=out/f'checkpoint_{update:03d}.zip'
-        model.save(version);shutil.copy2(version,out/'latest_model.zip')
-        record['checkpoint_seconds']=time.monotonic()-tick
-        ns=np.random.get_state()
-        write_json(out/'updates.json',records);pd.DataFrame(records).to_csv(out/'updates.csv',index=False)
-        write_json(out/'validation_returns.json',evaluations)
-        write_json(resume,{'update':update,'checkpoint':version.name,'controller':controller.state(),
-            'envs':[env.state() for env in envs],'last_episode_starts':model._last_episode_starts,
-            'torch_rng':torch.get_rng_state().tolist(),'numpy_rng':ns,'python_rng':random.getstate(),
-            'best':best,'pool_age':age,'plateau':plateau})
-        before=after
-        write_json(statepath,{'status':'running','config':config,'config_sha256':config_hash,'update':update,
-            'steps':model.num_timesteps,'best_validation_score':best,'initialization':initial,'updated_utc':now()})
-        print(f'{config["name"]} update={update}/{config["updates"]} val={after.mean():.5f} k={record["mean_completed_k"]:.3f} switch={reason}',flush=True)
-    complete=model.num_timesteps==config['updates']*BATCH
-    write_json(statepath,{'status':'complete' if complete else 'checkpoint_ready','config':config,
-        'config_sha256':config_hash,'steps':model.num_timesteps,'best_validation_score':best,
-        'last_validation_score':float(before.mean()),'initialization':initial,
-        'wall_seconds_this_process':time.monotonic()-started,'completed_utc':now()})
-    vec.close()
+def worker(job_path, stop_after=None):
+    return run_worker(
+        job_path, stop_after, controller_cls=Controller, env_cls=PilotEnv,
+        vec_cls=DummyVecEnv, extractor_cls=EIIEWindowExtractor, evaluate=evaluate,
+        validation_row=validation_row, use_job_seed=False,
+    )
 
 
 def make_job(out,name,case,group,updates,repeat=1,pool=16,adaptive=None):
@@ -382,7 +260,7 @@ def make_job(out,name,case,group,updates,repeat=1,pool=16,adaptive=None):
     event=case.rsplit('_',2)[0] if case in CASES else case
     config={'name':name,'case':case,'case_id':EVENTS.index(event),'group':group,'updates':updates,
         'repeat':repeat,'pool_size':pool,'banks':str(Path(out)/'banks'),'threads':2,'seed':0,
-        'k_max':21,'commission':FEE,'source_code_sha256':sha(__file__)}
+        'k_max':21,'commission':FEE,'source_code_sha256':sha(__file__), 'shared_sources':shared_sources()}
     if adaptive is not None:config['adaptive']=adaptive
     path=folder/'job.json'
     if path.exists():assert json.loads(path.read_text())==config
@@ -406,70 +284,13 @@ def run_jobs(out,jobs,workers,stage):
         for future in as_completed(futures):print(stage,*future.result(),flush=True)
 
 
-def read_scores(path,updates=8):
-    rows=json.loads((path.parent/'validation_returns.json').read_text())
-    return np.mean([r['real'] for r in rows if max(1,updates-3)<=r['update']<=updates],axis=0)
-
-
-def calibration(out,workers):
-    grid={}
-    jobs=[]
-    for case in CASES:
-        for repeat in (1,2,4,8):
-            path=make_job(out,f'{case}_D_repeat{repeat}_pool16',case,'D',8,repeat)
-            grid[(case,repeat,16)]=path;jobs.append(path)
-    run_jobs(out,jobs,workers,'step3_fixed_repeat_calibration')
-    cpaths={case:out/'jobs'/f'{case}_C'/'job.json' for case in CASES}
-    comparisons=[];errors=[];overfit=False;plateau_ages=[]
-    for (case,repeat,pool),path in grid.items():
-        diff=read_scores(path)-read_scores(cpaths[case])
-        logs=json.loads((path.parent/'updates.json').read_text())
-        for r in logs:
-            errors.append(r['validation_gain_se'])
-            if r['replay_gain']>r['replay_gain_se'] and r['validation_gain'] < -r['validation_gain_se']:overfit=True
-        comparisons.append({'case':case,'repeat':repeat,'pool_size':pool,'paired_validation_gain_vs_C':float(diff.mean()),
-                            'paired_se':se(diff),'episode_differences':diff.tolist()})
-    by_repeat={k:np.mean([r['episode_differences'] for r in comparisons if r['repeat']==k],axis=0) for k in (1,2,4,8)}
-    best_repeat=max(by_repeat,key=lambda k:float(by_repeat[k].mean()))
-    if overfit:
-        larger=[]
-        for case in CASES:
-            for pool in (32,64):
-                path=make_job(out,f'{case}_D_repeat{best_repeat}_pool{pool}',case,'D',8,best_repeat,pool)
-                grid[(case,best_repeat,pool)]=path;larger.append(path)
-        run_jobs(out,larger,workers,'step3_larger_pool_check')
-        for (case,repeat,pool),path in grid.items():
-            if pool==16:continue
-            diff=read_scores(path)-read_scores(cpaths[case])
-            comparisons.append({'case':case,'repeat':repeat,'pool_size':pool,'paired_validation_gain_vs_C':float(diff.mean()),
-                                'paired_se':se(diff),'episode_differences':diff.tolist()})
-    pool_vectors={}
-    for pool in (16,32,64):
-        rows=[r['episode_differences'] for r in comparisons if r['repeat']==best_repeat and r['pool_size']==pool]
-        if rows:pool_vectors[pool]=np.mean(rows,axis=0)
-    best_pool=max(pool_vectors,key=lambda p:float(pool_vectors[p].mean()))
-    # One-standard-error tie rule favors the smaller pool. Episode differences
-    # are averaged over cases first; repeated case labels do not multiply n.
-    chosen_pool=min(p for p,v in pool_vectors.items() if np.mean(pool_vectors[best_pool]-v)<=se(pool_vectors[best_pool]-v)+1e-12)
-    minimum=min(k for k,v in by_repeat.items() if k<=best_repeat and np.mean(by_repeat[best_repeat]-v)<=se(by_repeat[best_repeat]-v)+1e-12)
-    valid_errors=np.array(errors,dtype=float)
-    settings={'environment_pool_size':chosen_pool,'active_parallel_environments':16,'minimum_repeats':minimum,'maximum_repeats':best_repeat,
-              'improvement_threshold':max(float(np.median(valid_errors)),1e-10),
-              'regression_threshold':max(float(np.quantile(valid_errors,.9)),1e-10),'plateau_patience':2,
-              'threshold_units':'21-day suffix reward after trading a random real prelude; no boundary reset',
-              'threshold_estimation':'median / 90th percentile of paired real-2018 validation update standard errors',
-              'best_fixed_repeat':best_repeat,'best_raw_pool':best_pool,'larger_pool_triggered':overfit,
-              'calibration_interactions_per_candidate':8*BATCH,
-              'selection_score':'mean paired real-2018 validation gain over updates 5-8 versus C at the same step',
-              'pooled_case_score':float(pool_vectors[chosen_pool].mean()),'formal_parameters_locked':False,
-              'k_max':21,'pool_switch_policy':'finish in-flight episodes; new pool applies at the next natural reset (at most 41 extra steps per env)', 'limitation':'seed=0; 2018 validation only; no 2019/event performance used for calibration'}
-    pd.DataFrame([{k:v for k,v in r.items() if k!='episode_differences'} for r in comparisons]).to_csv(out/'D_calibration_candidates.csv',index=False)
-    write_json(out/'D_calibration_evidence.json',comparisons)
-    write_json(out/'D_selected_parameters.json',settings)
-    adaptive={k:settings[k] for k in ('minimum_repeats','maximum_repeats','improvement_threshold','regression_threshold')}
-    final=[make_job(out,f'{case}_D_adaptive',case,'D',32,pool=chosen_pool,adaptive=adaptive) for case in CASES]
-    run_jobs(out,final,workers,'step3_adaptive_D_validation')
-    return settings
+def calibration(out, workers):
+    return calibrate_pilot(out, CASES, make_job, run_jobs, workers, metadata={
+        "threshold_units": "21-day suffix reward after trading a random real prelude; no boundary reset",
+        "k_max": 21,
+        "pool_switch_policy": "finish in-flight episodes; new pool applies at the next natural reset (at most 41 extra steps per env)",
+        "limitation": "seed=0; 2018 validation only; no 2019/event performance used for calibration",
+    })
 
 
 def run(out,workers=8):
@@ -488,11 +309,8 @@ def run(out,workers=8):
         'selection_metric':'mean of final 21 traded-day log rewards after real prelude; average all k within each real validation target',
         'data_selection':'all 71 history +21 future dates inside each split; excluded IDs retained in manifest',
         'test':'2019 diagnostic evaluated only after D selection; no event test or formal seeds',
-        'code_sha256':sha(__file__)}
-    if (out/'plan.json').exists():
-        prior=json.loads((out/'plan.json').read_text());assert prior['code_sha256']==plan['code_sha256']
-    else:write_json(out/'plan.json',plan)
-    (out/'source_snapshot.py').write_text(Path(__file__).read_text())
+        'code_sha256':sha(__file__), 'shared_sources':shared_sources()}
+    save_plan(out, plan, __file__)
     try:
         build_banks(out)
         jobs=[]

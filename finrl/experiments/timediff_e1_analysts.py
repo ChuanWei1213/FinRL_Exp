@@ -188,6 +188,7 @@ def make_job(out, name, case, group, seed, adaptive=None, threads=2):
               'updates': UPDATES, 'repeat': 1, 'pool_size': 16, 'banks': str(Path(out) / 'banks'),
               'threads': threads, 'seed': seed, 'phase': 'main', 'k_max': 21, 'commission': FEE,
               'backend': 'BatchVecEnv', 'source_code_sha256': sha(e0.__file__),
+              'shared_sources': e0.shared_sources(),
               'bank_manifest_sha256': sha(Path(out) / 'banks/manifest.json')}
     if adaptive is not None:
         config['adaptive'] = adaptive
@@ -249,7 +250,7 @@ def train(out, gen_root, workers, threads, only_seeds=None):
     plan = {'created_utc': now(), 'cases': CASES, 'analysts': ANALYSTS, 'seeds': SEEDS, 'updates': UPDATES,
             'jobs_total': len(SEEDS) * (2 * len(EVENTS) + 2 * len(CASES)),
             'worker': 'finrl.experiments.timediff_e0_multiseed.worker (unchanged)',
-            'worker_sha256': sha(e0.__file__), 'module_sha256': sha(__file__),
+            'worker_sha256': sha(e0.__file__), 'shared_sources': e0.shared_sources(), 'module_sha256': sha(__file__),
             'D_parameters': 'locked E0 multiseed seed-0 calibration, reused without recalibration',
             'D_parameters_sha256': sha(E0_STUDY / 'D_parameters_locked.json'),
             'workers': workers, 'threads_per_worker': threads, 'python': sys.executable,

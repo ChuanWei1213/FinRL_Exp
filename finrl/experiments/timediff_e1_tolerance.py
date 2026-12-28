@@ -150,6 +150,7 @@ def make_job(out, fid, event, seed, threads):
               'updates': UPDATES, 'repeat': 1, 'pool_size': 16, 'banks': str(Path(out) / 'banks'),
               'threads': threads, 'seed': seed, 'phase': 'main', 'k_max': 21, 'commission': FEE,
               'backend': 'BatchVecEnv', 'source_code_sha256': sha(e0.__file__),
+              'shared_sources': e0.shared_sources(),
               'bank_manifest_sha256': sha(Path(out) / 'banks/manifest.json')}
     path = folder / 'job.json'
     if path.exists():
@@ -170,7 +171,7 @@ def train(out, gen_root, workers, threads):
     write_json(out / 'plan.json', {
         'created_utc': now(), 'conditions': cond.forecast_id.tolist(), 'seeds': SEEDS, 'updates': UPDATES,
         'steps': UPDATES * BATCH, 'groups': ['C'], 'jobs_total': len(jobs),
-        'worker': 'finrl.experiments.timediff_e0_multiseed.worker (unchanged)', 'worker_sha256': sha(e0.__file__),
+        'worker': 'finrl.experiments.timediff_e0_multiseed.worker (unchanged)', 'worker_sha256': sha(e0.__file__), 'shared_sources': e0.shared_sources(),
         'module_sha256': sha(__file__), 'workers': workers, 'threads_per_worker': threads, 'python': sys.executable,
         'baseline': f'R and E0 C = checkpoint_{UPDATES:03d} of {E0_LONG}',
         'checkpoint_rule': f'last checkpoint (update {UPDATES}), no validation selection',

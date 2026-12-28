@@ -85,6 +85,7 @@ def train(out, gen_root, e1_out, workers, threads):
         'created_utc': e1.now(), 'cases': E2_CASES, 'seeds': e1.SEEDS, 'updates': e1.UPDATES,
         'jobs_total': len(jobs), 'groups_trained': ['C', 'D'],
         'reused_from_e1': {'out': str(e1_out), 'groups': ['R', 'H'], 'shared_banks_identical': True},
+        'shared_sources': e1.e0.shared_sources(),
         'worker_sha256': e1.sha(e1.e0.__file__), 'module_sha256': e1.sha(__file__), 'e1_module_sha256': e1.sha(e1.__file__),
         'D_parameters_sha256': e1.sha(e1.E0_STUDY / 'D_parameters_locked.json'),
         'workers': workers, 'threads_per_worker': threads, 'python': sys.executable})
