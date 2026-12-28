@@ -19,6 +19,7 @@ import numpy as np
 import pandas as pd
 import torch
 from stable_baselines3.common.vec_env import DummyVecEnv
+from finrl.experiments import timediff_banks as bank
 from finrl.experiments.timediff_calibration import calibrate_pilot, read_scores
 from finrl.experiments.timediff_common import (
     BATCH, N_ENVS, N_STEPS, digest, now, parameter_hash, save_plan, se, sha, shared_sources, write_json,
@@ -29,7 +30,7 @@ from finrl.experiments import timediff_scenario_pilot as original
 ROOT, SOURCE = original.ROOT, original.SOURCE
 CASES, EVENTS, TICKERS = original.CASES, original.EVENTS, original.TICKERS
 FEE = original.FEE
-K_MAX, HISTORY, HORIZON = 21, 71, 21
+K_MAX, HISTORY, HORIZON = bank.K_MAX, bank.HISTORY, bank.HORIZON
 action_weights, transact, observations = original.action_weights, original.transact, original.observations
 EIIEWindowExtractor = original.EIIEWindowExtractor
 
@@ -46,12 +47,7 @@ def build_banks(out, test=False):
     assert manifest['generator_metadata']['args']['lambda_condition'] == .5
     assert sha(manifest['data']) == manifest['data_sha256']
     assert sha(manifest['checkpoint']) == manifest['checkpoint_sha256']
-    frame = pd.read_csv(manifest['data'], parse_dates=['date'])
-    # Filter before pivoting; event prices never enter PPO banks/evaluation.
-    frame = frame[frame.date <= ('2019-12-31' if test else '2018-12-31')]
-    wide = {k:frame.pivot(index='date', columns='tic', values=k)[TICKERS] for k in ('close','high','low')}
-    dates = wide['close'].index
-    prices = np.stack([wide[k].to_numpy() for k in ('close','high','low')],axis=-1)
+    dates, prices = bank.load_prices(manifest['data'], '2019-12-31' if test else '2018-12-31')
     result = {'created_utc':now(), 'k_max':K_MAX, 'source':str(SOURCE),
         'generator_checkpoint_sha256':manifest['checkpoint_sha256'], 'price_source_sha256':manifest['data_sha256'],
         'history_rows':HISTORY, 'future_rows':21, 'obs_days':50,
@@ -61,41 +57,28 @@ def build_banks(out, test=False):
     splits = [('test','2019-01-01','2019-12-31',21)] if test else [
         ('train','2005-01-01','2017-12-31',1),('validation','2018-01-01','2018-12-31',21)]
     for split,start,end,stride in splits:
-        eligible = np.flatnonzero((dates>=pd.Timestamp(start))&(dates<=pd.Timestamp(end)))
-        lo,hi = int(eligible[0]),int(eligible[-1])
-        starts = np.arange(lo+HISTORY, hi-HORIZON+2, stride)
-        values = np.stack([prices[s-HISTORY:s+HORIZON] for s in starts])
-        rounding = original.price_roundoff(values)
+        bounds = bank.split_bounds(dates, start, end)
+        values, starts, rounding = bank.real_bank(prices, bounds, stride)
         name = f'real_{split}'
-        np.save(banks/f'{name}.npy',values)
-        result['banks'][name] = {'n':len(values),'sha256':sha(banks/f'{name}.npy'),
-            'split_start':start,'split_end':end,'history_first':str(dates[starts[0]-HISTORY].date()),
-            'targets':[[str(dates[s].date()),str(dates[s+20].date())] for s in starts], **rounding}
-        for fid in CASES+['H_historical']:
-            path=SOURCE/fid/split/'paths.npz'
-            summary=json.loads((path.parent/'summary.json').read_text())
-            assert summary['status']=='complete' and sha(path)==summary['artifacts_sha256']['paths.npz']
-            with np.load(path,allow_pickle=False) as z:
-                assert z['tickers'].tolist()==TICKERS
-                anchors=dates.get_indexer(pd.to_datetime(z['anchor_dates']))
-                keep=(anchors-70>=lo)&(anchors+21<=hi)&(anchors>=0)
-                indices=np.flatnonzero(keep)
-                assert len(indices)>0
-                history=np.stack([prices[a-70:a+1] for a in anchors[keep]])
-                stored=np.stack([z[f'history_{k}'][z['history_index'][keep]] for k in ('close','high','low')],axis=-1)
-                np.testing.assert_allclose(history[:,-63:],stored,rtol=1e-12,atol=1e-12)
-                np.testing.assert_array_equal(history[:,-1,:,0],z['anchor_close'][keep])
-                future=np.stack([z[k][keep] for k in ('close','high','low')],axis=-1)
-                values=np.concatenate([history,future],axis=1)
-                rounding=original.price_roundoff(values)
-                name=f'{fid}_{split}'
-                np.save(banks/f'{name}.npy',values)
-                result['banks'][name]={'n':len(values),'original_retained':len(keep),
-                    'excluded_insufficient_split_history':int((~keep).sum()),
-                    'original_path_indices':indices.tolist(),'excluded_original_path_indices':np.flatnonzero(~keep).tolist(),
-                    'candidate_ids':z['candidate_id'][keep].tolist(),'anchor_dates':z['anchor_dates'][keep].tolist(),
-                    'source_paths':str(path),'source_paths_sha256':sha(path),
-                    'sha256':sha(banks/f'{name}.npy'),**rounding}
+        result['banks'][name] = {
+            'n': len(values), 'sha256': bank.save_bank(banks, name, values),
+            'split_start': start, 'split_end': end, 'history_first': str(dates[starts[0] - HISTORY].date()),
+            'targets': bank.target_dates(dates, starts), **rounding,
+        }
+        for fid in CASES + ['H_historical']:
+            path = SOURCE / fid / split / 'paths.npz'
+            values, _, source_sha, keep, details, rounding = bank.path_bank(
+                path, dates, prices, bounds, metadata=('candidate_id', 'anchor_dates'))
+            name = f'{fid}_{split}'
+            result['banks'][name] = {
+                'n': len(values), 'original_retained': len(keep),
+                'excluded_insufficient_split_history': int((~keep).sum()),
+                'original_path_indices': np.flatnonzero(keep).tolist(),
+                'excluded_original_path_indices': np.flatnonzero(~keep).tolist(),
+                'candidate_ids': details['candidate_id'], 'anchor_dates': details['anchor_dates'],
+                'source_paths': str(path), 'source_paths_sha256': source_sha,
+                'sha256': bank.save_bank(banks, name, values), **rounding,
+            }
     write_json(target,result)
     return result
 

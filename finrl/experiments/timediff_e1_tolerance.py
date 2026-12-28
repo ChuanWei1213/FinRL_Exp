@@ -17,18 +17,18 @@ Commands: prepare | train | evaluate
 from __future__ import annotations
 
 import argparse
-from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor, as_completed
+from concurrent.futures import ProcessPoolExecutor
 import json
-import os
 from pathlib import Path
 import shutil
-import subprocess
 import sys
-import time
 
 import numpy as np
 import pandas as pd
 
+from finrl.experiments import timediff_banks as bank
+from finrl.experiments.timediff_studies import E1_TOLERANCE
+from finrl.experiments.timediff_banks import build_case_bank, load_prices
 from finrl.experiments.timediff_paths import EXPERIMENT_ROOT
 from finrl.experiments import timediff_e0_multiseed as e0
 from finrl.experiments import timediff_e1_analysts as e1
@@ -39,8 +39,7 @@ DEFAULT_OUT = EXPERIMENT_ROOT / 'e1_tolerance/ppo'
 E1_BANKS = EXPERIMENT_ROOT / 'e1_analysts/ppo/banks'
 E0_LONG = EXPERIMENT_ROOT / 'e0_1m/ppo'
 EVENTS, BATCH, FEE = e1.EVENTS, e1.BATCH, e1.FEE
-SEEDS = list(range(1, 11))
-UPDATES = 74
+SEEDS, UPDATES = E1_TOLERANCE.seeds, E1_TOLERANCE.updates
 now, sha, write_json = e1.now, e1.sha, e1.write_json
 
 
@@ -58,53 +57,8 @@ def conditions(gen_root=GEN_ROOT, trainable_only=True):
 def _market_arrays(gen_root):
     manifest = json.loads((Path(gen_root) / 'manifest.json').read_text())
     assert sha(manifest['data']) == manifest['data_sha256']
-    dates, prices = e1.load_prices(manifest['data'], '2019-12-31')
+    dates, prices = load_prices(manifest['data'], '2019-12-31')
     return manifest, dates, prices
-
-
-def build_case_bank(banks, src_dir, fid, dates, prices):
-    """Same construction as timediff_e1_analysts.build_banks (train + validation banks of one condition)."""
-    info = {}
-    eligible = np.flatnonzero((dates >= pd.Timestamp('2005-01-01')) & (dates <= pd.Timestamp('2017-12-31')))
-    lo, hi = int(eligible[0]), int(eligible[-1])
-    src = Path(src_dir) / 'train' / 'paths.npz'
-    summary = json.loads((src.parent / 'summary.json').read_text())
-    assert summary['status'] in e1.OK_STATUS and summary['retained'] > 0 and sha(src) == summary['artifacts_sha256']['paths.npz']
-    with np.load(src, allow_pickle=False) as z:
-        assert z['tickers'].tolist() == e1.TICKERS
-        anchors = dates.get_indexer(pd.to_datetime(z['anchor_dates']))
-        keep = (anchors - 70 >= lo) & (anchors + 21 <= hi) & (anchors >= 0)
-        history = np.stack([prices[a - 70:a + 1] for a in anchors[keep]])
-        stored = np.stack([z[f'history_{key}'][z['history_index'][keep]] for key in ('close', 'high', 'low')], axis=-1)
-        np.testing.assert_allclose(history[:, -63:], stored, rtol=1e-12, atol=1e-12)
-        np.testing.assert_array_equal(history[:, -1, :, 0], z['anchor_close'][keep])
-        future = np.stack([z[key][keep] for key in ('close', 'high', 'low')], axis=-1)
-        values = np.concatenate([history, future], axis=1)
-        rounding = e1.k.original.price_roundoff(values)
-    np.save(banks / f'{fid}_train.npy', values)
-    info[f'{fid}_train'] = {'n': len(values), 'requested': summary['requested'], 'original_retained': int(len(keep)),
-                            'excluded_insufficient_split_history': int((~keep).sum()), 'source_paths': str(src),
-                            'source_paths_sha256': sha(src), 'sha256': sha(banks / f'{fid}_train.npy'), **rounding}
-    eligible = np.flatnonzero((dates >= pd.Timestamp('2018-01-01')) & (dates <= pd.Timestamp('2019-12-31')))
-    lo, hi = int(eligible[0]), int(eligible[-1])
-    chunks = []
-    for split in ('validation', 'test'):
-        src = Path(src_dir) / split / 'paths.npz'
-        summary = json.loads((src.parent / 'summary.json').read_text())
-        assert summary['status'] in e1.OK_STATUS and summary['retained'] > 0 and sha(src) == summary['artifacts_sha256']['paths.npz']
-        with np.load(src, allow_pickle=False) as z:
-            anchors = dates.get_indexer(pd.to_datetime(z['anchor_dates']))
-            assert (anchors >= 70).all() and ((anchors + 1) >= lo).all() and ((anchors + 21) <= hi).all()
-            history = np.stack([prices[a - 70:a + 1] for a in anchors])
-            recorded = np.stack([z[f'history_{key}'][z['history_index']] for key in ('close', 'high', 'low')], axis=-1)
-            np.testing.assert_allclose(history[:, -63:], recorded, rtol=1e-12, atol=1e-12)
-            chunk = np.concatenate([history, np.stack([z[key] for key in ('close', 'high', 'low')], axis=-1)], axis=1)
-            e1.k.original.price_roundoff(chunk)
-            chunks.append(chunk)
-    np.save(banks / f'{fid}_validation.npy', np.concatenate(chunks))
-    info[f'{fid}_validation'] = {'n': int(sum(len(c) for c in chunks)), 'requested': 400,
-                                 'sha256': sha(banks / f'{fid}_validation.npy')}
-    return info
 
 
 def prepare(out, gen_root=GEN_ROOT):
@@ -123,12 +77,13 @@ def prepare(out, gen_root=GEN_ROOT):
         assert sha(banks / f'{name}.npy') == e1_manifest['banks'][name]['sha256']
         result['banks'][name] = {**e1_manifest['banks'][name], 'copied_from': str(E1_BANKS)}
     # Builder self-check: rebuilding E0 banks from the E1-run generation must give the E1-run banks.
+    reference_generation = Path(e1_manifest.get('generation_root', e1.GEN_ROOT))
     check_dir = out / 'banks_selfcheck'
     check_dir.mkdir(exist_ok=True)
     selfcheck = {}
     for event in EVENTS:
         fid = f'{event}_E0_f0'
-        info = build_case_bank(check_dir, e1.GEN_ROOT / 'f0' / fid, fid, dates, prices)
+        info = build_case_bank(check_dir, e1.source_dir(reference_generation, fid), fid, dates, prices)
         for name, value in info.items():
             selfcheck[name] = value['sha256'] == e1_manifest['banks'][name]['sha256']
     assert all(selfcheck.values()), selfcheck
@@ -144,20 +99,8 @@ def prepare(out, gen_root=GEN_ROOT):
 
 
 def make_job(out, fid, event, seed, threads):
-    folder = Path(out) / 'jobs' / f'{fid}_C_seed{seed:02d}'
-    folder.mkdir(parents=True, exist_ok=True)
-    config = {'name': folder.name, 'case': fid, 'case_id': EVENTS.index(event), 'group': 'C',
-              'updates': UPDATES, 'repeat': 1, 'pool_size': 16, 'banks': str(Path(out) / 'banks'),
-              'threads': threads, 'seed': seed, 'phase': 'main', 'k_max': 21, 'commission': FEE,
-              'backend': 'BatchVecEnv', 'source_code_sha256': sha(e0.__file__),
-              'shared_sources': e0.shared_sources(),
-              'bank_manifest_sha256': sha(Path(out) / 'banks/manifest.json')}
-    path = folder / 'job.json'
-    if path.exists():
-        assert json.loads(path.read_text()) == config, path
-    else:
-        write_json(path, config)
-    return path
+    return e0.make_job(out, f'{fid}_C', fid, 'C', UPDATES, seed=seed, phase='main',
+                       threads=threads, event=event)
 
 
 def train(out, gen_root, workers, threads):
@@ -170,7 +113,8 @@ def train(out, gen_root, workers, threads):
     jobs = [make_job(out, r.forecast_id, r.event, seed, threads) for r in cond.itertuples() for seed in SEEDS]
     write_json(out / 'plan.json', {
         'created_utc': now(), 'conditions': cond.forecast_id.tolist(), 'seeds': SEEDS, 'updates': UPDATES,
-        'steps': UPDATES * BATCH, 'groups': ['C'], 'jobs_total': len(jobs),
+        'steps': UPDATES * BATCH, 'groups': E1_TOLERANCE.condition_groups, 'jobs_total': len(jobs),
+        'bank_builder_sha256': sha(bank.__file__),
         'worker': 'finrl.experiments.timediff_e0_multiseed.worker (unchanged)', 'worker_sha256': sha(e0.__file__), 'shared_sources': e0.shared_sources(),
         'module_sha256': sha(__file__), 'workers': workers, 'threads_per_worker': threads, 'python': sys.executable,
         'baseline': f'R and E0 C = checkpoint_{UPDATES:03d} of {E0_LONG}',

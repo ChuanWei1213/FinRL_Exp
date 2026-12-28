@@ -17,11 +17,13 @@ from copy import deepcopy
 import numpy as np
 import pandas as pd
 from stable_baselines3.common.vec_env import DummyVecEnv
+from finrl.experiments import timediff_banks as bank
 from finrl.experiments.timediff_calibration import calibrate_grid, read_scores
 from finrl.experiments.timediff_common import (
     BATCH, N_ENVS, N_STEPS, digest, now, parameter_hash, save_plan, se, sha, shared_sources, write_json,
 )
 from finrl.experiments.timediff_ppo import run_worker
+from finrl.experiments.timediff_studies import E0_MULTISEED
 from finrl.experiments.timediff_paths import EXPERIMENT_ROOT
 from finrl.experiments import timediff_random_k as k
 
@@ -29,8 +31,7 @@ ROOT,SOURCE=k.ROOT,k.SOURCE
 PREVIOUS=EXPERIMENT_ROOT / 'random_k_20261116'
 DEFAULT_OUT=EXPERIMENT_ROOT / 'e0_10seeds_val2018_2019_20261116'
 EVENTS=k.EVENTS
-CASES=[f'{event}_E0_f0' for event in EVENTS]
-SEEDS=list(range(1,11))
+CASES, SEEDS = list(E0_MULTISEED.cases), list(E0_MULTISEED.seeds)
 FEE = k.FEE
 EIIEWindowExtractor = k.EIIEWindowExtractor
 evaluate,validation_row=k.evaluate,k.validation_row
@@ -68,47 +69,34 @@ def build_banks(out):
         assert sha(src)==old['banks'][name]['sha256']
         shutil.copyfile(src,dest)
         result['banks'][name]={**old['banks'][name],'source_bank':str(src),'identical_to_previous_training':True}
-    frame=pd.read_csv(source['data'],parse_dates=['date'])
-    frame=frame[frame.date<='2019-12-31']
-    wide={key:frame.pivot(index='date',columns='tic',values=key)[k.TICKERS] for key in ('close','high','low')}
-    dates=wide['close'].index
-    prices=np.stack([wide[key].to_numpy() for key in ('close','high','low')],axis=-1)
-    eligible=np.flatnonzero((dates>=pd.Timestamp('2018-01-01'))&(dates<=pd.Timestamp('2019-12-31')))
-    lo,hi=int(eligible[0]),int(eligible[-1])
-    starts=np.arange(lo,hi-20+1,21)
-    # Preserve complete21-day windows and cover the requested validation tail.
-    # The final appended window overlaps the preceding window by one day.
-    if starts[-1]+20<hi:starts=np.r_[starts,hi-20]
-    values=np.stack([prices[s-71:s+21] for s in starts])
-    rounding=k.original.price_roundoff(values)
-    np.save(banks/'real_validation.npy',values)
-    result['banks']['real_validation']={'n':len(values),'sha256':sha(banks/'real_validation.npy'),
-        'targets':[[str(dates[s].date()),str(dates[s+20].date())] for s in starts],
-        'first_history':str(dates[starts[0]-71].date()),'target_days_scored':len(starts)*21,
-        'unique_target_days':int(hi-lo+1),'repeated_target_days':int(len(starts)*21-(hi-lo+1)),
-        'tail_days_insufficient_for_21':int(hi-(starts[-1]+20)),**rounding}
-    for fid in CASES+['H_historical']:
-        chunks=[];sources=[]
-        for original_split in ('validation','test'):
-            src=SOURCE/fid/original_split/'paths.npz'
-            summary=json.loads((src.parent/'summary.json').read_text())
-            assert summary['status']=='complete' and sha(src)==summary['artifacts_sha256']['paths.npz']
-            with np.load(src,allow_pickle=False) as z:
-                assert z['tickers'].tolist()==k.TICKERS
-                anchors=dates.get_indexer(pd.to_datetime(z['anchor_dates']))
-                assert (anchors>=70).all() and ((anchors+1)>=lo).all() and ((anchors+21)<=hi).all()
-                history=np.stack([prices[a-70:a+1] for a in anchors])
-                recorded=np.stack([z[f'history_{key}'][z['history_index']] for key in ('close','high','low')],axis=-1)
-                np.testing.assert_allclose(history[:,-63:],recorded,rtol=1e-12,atol=1e-12)
-                future=np.stack([z[key] for key in ('close','high','low')],axis=-1)
-                chunk=np.concatenate([history,future],axis=1)
-                k.original.price_roundoff(chunk);chunks.append(chunk)
-                sources.append({'original_split':original_split,'new_split':'validation','path':str(src),
-                    'sha256':sha(src),'n':len(chunk),'candidate_ids':z['candidate_id'].tolist(),
-                    'anchor_dates':z['anchor_dates'].tolist(),'background_ids':z['background_id'].tolist()})
-        values=np.concatenate(chunks);assert len(values)==400
-        name=f'{fid}_validation';np.save(banks/f'{name}.npy',values)
-        result['banks'][name]={'n':len(values),'sha256':sha(banks/f'{name}.npy'),'sources':sources}
+    dates, prices = bank.load_prices(source['data'], bank.VALIDATION_DATES[1])
+    bounds = bank.split_bounds(dates, *bank.VALIDATION_DATES)
+    lo, hi = bounds
+    values, starts, rounding = bank.real_bank(prices, bounds, bank.HORIZON, allow_prior_history=True)
+    scored = len(starts) * bank.HORIZON
+    result['banks']['real_validation'] = {
+        'n': len(values), 'sha256': bank.save_bank(banks, 'real_validation', values),
+        'targets': bank.target_dates(dates, starts), 'first_history': str(dates[starts[0] - bank.HISTORY].date()),
+        'target_days_scored': scored, 'unique_target_days': hi - lo + 1,
+        'repeated_target_days': scored - (hi - lo + 1),
+        'tail_days_insufficient_for_21': int(hi - (starts[-1] + bank.HORIZON - 1)), **rounding,
+    }
+    for fid in CASES + ['H_historical']:
+        chunks, sources = [], []
+        for split in ('validation', 'test'):
+            src = SOURCE / fid / split / 'paths.npz'
+            chunk, _, source_sha, _, details, _ = bank.path_bank(
+                src, dates, prices, bounds, allow_prior_history=True,
+                metadata=('candidate_id', 'anchor_dates', 'background_id'))
+            chunks.append(chunk)
+            sources.append({'original_split': split, 'new_split': 'validation', 'path': str(src),
+                            'sha256': source_sha, 'n': len(chunk), 'candidate_ids': details['candidate_id'],
+                            'anchor_dates': details['anchor_dates'], 'background_ids': details['background_id']})
+        values = np.concatenate(chunks)
+        assert len(values) == 400
+        name = f'{fid}_validation'
+        result['banks'][name] = {'n': len(values), 'sha256': bank.save_bank(banks, name, values),
+                                 'sources': sources}
     write_json(path,result)
     return result
 
@@ -164,9 +152,10 @@ def worker(job_path, stop_after=None):
     )
 
 
-def make_job(out,name,case,group,updates,repeat=1,pool=16,adaptive=None,seed=0,phase='pilot',threads=2):
+def make_job(out,name,case,group,updates,repeat=1,pool=16,adaptive=None,seed=0,phase='pilot',threads=2,*,event=None):
     folder=Path(out)/'jobs'/f'{name}_seed{seed:02d}';folder.mkdir(parents=True,exist_ok=True)
-    event=case.rsplit('_',2)[0] if case in CASES else case
+    if event is None:
+        event = case if case in EVENTS else case.rsplit('_', 2)[0]
     config={'name':folder.name,'case':case,'case_id':EVENTS.index(event),'group':group,'updates':updates,
         'repeat':repeat,'pool_size':pool,'banks':str(Path(out)/'banks'),'threads':threads,'seed':seed,
         'phase':phase,'k_max':21,'commission':FEE,'backend':'BatchVecEnv','source_code_sha256':sha(__file__), 'shared_sources':shared_sources(),
@@ -231,20 +220,25 @@ def run(out,workers=8,threads=2):
         'uncertainty':'10 PPO seeds on the same three event paths; not10 independent markets or generator samples',
         'prior_seed0_event_results_previously_inspected':True,
         'module_sha256':sha(__file__),'random_k_dependency_sha256':sha(k.__file__),
-        'original_helpers_sha256':sha(k.original.__file__), 'shared_sources':shared_sources()}
+        'original_helpers_sha256':sha(k.original.__file__), 'shared_sources':shared_sources(),
+        'bank_builder_sha256':sha(bank.__file__)}
     save_plan(out, plan, __file__, hash_key="module_sha256")
     try:
         build_banks(out)
         settings=calibrate(out,workers,threads)
         adaptive={key:settings[key] for key in ['minimum_repeats','maximum_repeats','improvement_threshold','regression_threshold']}
-        jobs=[]
-        for seed in SEEDS:
-            for event,case in zip(EVENTS,CASES):
-                for group in ['R','H','C','D']:
-                    logical=f'{event}_{group}' if group in ('R','H') else f'{case}_{group}'
-                    jobs.append(make_job(out,logical,event if group in ('R','H') else case,group,32,
-                        pool=settings['environment_pool_size'] if group=='D' else 16,
-                        adaptive=adaptive if group=='D' else None,seed=seed,phase='main',threads=threads))
+        jobs = []
+        study = E0_MULTISEED
+        for seed in study.seeds:
+            for event, case in zip(EVENTS, study.cases):
+                for group in study.shared_groups:
+                    jobs.append(make_job(out, f'{event}_{group}', event, group, study.updates,
+                                         seed=seed, phase='main', threads=threads))
+                for group in study.condition_groups:
+                    jobs.append(make_job(out, f'{case}_{group}', case, group, study.updates,
+                                         pool=settings['environment_pool_size'] if group == 'D' else 16,
+                                         adaptive=adaptive if group == 'D' else None, seed=seed,
+                                         phase='main', threads=threads))
         assert len(jobs)==120
         write_json(out/'main_jobs.json',[str(path) for path in jobs])
         run_jobs(out,jobs,workers,'main_seeds1_to10')

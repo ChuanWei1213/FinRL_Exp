@@ -22,24 +22,15 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from finrl.experiments import timediff_banks as bank
+from finrl.experiments.timediff_studies import E2_DIRECTION
 from finrl.experiments.timediff_paths import EXPERIMENT_ROOT
 from finrl.experiments import timediff_e1_analysts as e1
 
 GEN_ROOT = EXPERIMENT_ROOT / 'e2_wrong_direction/generation'
 DEFAULT_OUT = EXPERIMENT_ROOT / 'e2_wrong_direction/ppo'
 E1_OUT = EXPERIMENT_ROOT / 'e1_analysts/ppo'
-E2_CASES = [f'{event}_E2_f{a}' for a in e1.ANALYSTS for event in e1.EVENTS]
-
-
-def configure(e1_out):
-    """Point the E1 module at the E2 cases. H banks come from the E1 run's f0 H_historical."""
-    e1.CASES = E2_CASES
-    e1_gen = Path(json.loads((Path(e1_out) / 'banks/manifest.json').read_text())['generation_root'])
-    original = e1.source_dir
-
-    def source_dir(gen_root, fid):
-        return e1_gen / 'f0' / fid if fid == 'H_historical' else original(gen_root, fid)
-    e1.source_dir = source_dir
+E2_CASES = E2_DIRECTION.cases
 
 
 def check_e2_generation(gen_root, e1_out):
@@ -60,14 +51,7 @@ def check_e2_generation(gen_root, e1_out):
 
 
 def plan_jobs(out, threads):
-    locked = json.loads((e1.E0_STUDY / 'D_parameters_locked.json').read_text())
-    adaptive = {key: locked[key] for key in ['minimum_repeats', 'maximum_repeats', 'improvement_threshold', 'regression_threshold']}
-    jobs = []
-    for seed in e1.SEEDS:
-        for case in E2_CASES:
-            jobs.append(e1.make_job(out, f'{case}_C', case, 'C', seed, threads=threads))
-            jobs.append(e1.make_job(out, f'{case}_D', case, 'D', seed, adaptive=adaptive, threads=threads))
-    assert len(jobs) == len(e1.SEEDS) * 2 * len(E2_CASES)
+    jobs, _ = e1.plan_jobs(out, threads, study=E2_DIRECTION)
     return jobs
 
 
@@ -75,14 +59,17 @@ def train(out, gen_root, e1_out, workers, threads):
     out = Path(out).resolve()
     out.mkdir(parents=True, exist_ok=True)
     check_e2_generation(gen_root, e1_out)
-    manifest = e1.build_banks(out, gen_root)
+    history_root = Path(json.loads((Path(e1_out) / 'banks/manifest.json').read_text())['generation_root'])
+    manifest = e1.build_banks(out, gen_root, study=E2_DIRECTION,
+                              historical_source=e1.source_dir(history_root, 'H_historical'))
     # Shared banks must be byte-identical to the E1 run's (R/H/E0/E1 reuse assumes it).
     e1_banks = json.loads((Path(e1_out) / 'banks/manifest.json').read_text())['banks']
     for name in ('real_train', 'real_validation', 'H_historical_train', 'H_historical_validation'):
         assert manifest['banks'][name]['sha256'] == e1_banks[name]['sha256'], name
     jobs = plan_jobs(out, threads)
     e1.write_json(out / 'plan.json', {
-        'created_utc': e1.now(), 'cases': E2_CASES, 'seeds': e1.SEEDS, 'updates': e1.UPDATES,
+        'created_utc': e1.now(), 'cases': E2_CASES, 'seeds': E2_DIRECTION.seeds, 'updates': E2_DIRECTION.updates,
+        'bank_builder_sha256': e1.sha(bank.__file__),
         'jobs_total': len(jobs), 'groups_trained': ['C', 'D'],
         'reused_from_e1': {'out': str(e1_out), 'groups': ['R', 'H'], 'shared_banks_identical': True},
         'shared_sources': e1.e0.shared_sources(),
@@ -95,27 +82,11 @@ def train(out, gen_root, e1_out, workers, threads):
 
 
 def lock_selection(out, e1_out):
-    """Same rules as E1 for the new C/D jobs; R/H rows copied from the E1 lock (already fixed before any test)."""
-    out = Path(out)
-    if (out / 'test_selection_locked.json').exists():
-        return
-    e1.lock_selection(out)  # writes rows for this run's C/D jobs
-    own = pd.read_csv(out / 'selected_checkpoints.csv')
-    reused = pd.read_csv(Path(e1_out) / 'selected_checkpoints.csv')
-    reused = reused[reused.group.isin(['R', 'H'])]
-    assert len(reused) == len(e1.SEEDS) * len(e1.EVENTS) * 2 * len(e1.SELECTIONS)
-    pd.concat([own, reused], ignore_index=True).to_csv(out / 'selected_checkpoints.csv', index=False)
-    lock = json.loads((out / 'test_selection_locked.json').read_text())
-    lock.update({'selected_checkpoints_sha256': e1.sha(out / 'selected_checkpoints.csv'),
-                 'R_H_rows_from': str(Path(e1_out) / 'selected_checkpoints.csv'),
-                 'R_H_source_sha256': e1.sha(Path(e1_out) / 'selected_checkpoints.csv')})
-    e1.write_json(out / 'test_selection_locked.json', lock)
+    return e1.lock_selection(Path(out), study=E2_DIRECTION, reuse_from=e1_out)
 
 
 def evaluate(out, gen_root, e1_out, workers):
-    out = Path(out).resolve()
-    lock_selection(out, e1_out)
-    e1.evaluate(out, gen_root, workers)
+    return e1.evaluate(out, gen_root, workers, study=E2_DIRECTION, reuse_from=e1_out)
 
 
 def main(argv=None):
@@ -127,7 +98,6 @@ def main(argv=None):
     p.add_argument('--workers', type=int, default=7)
     p.add_argument('--threads', type=int, default=2)
     a = p.parse_args(argv)
-    configure(a.e1_out)
     if a.command == 'train':
         train(a.out, a.generation_root, a.e1_out, a.workers, a.threads)
     else:

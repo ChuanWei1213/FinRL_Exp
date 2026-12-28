@@ -24,6 +24,7 @@ from torch import nn
 from stable_baselines3.common.torch_layers import BaseFeaturesExtractor
 from stable_baselines3.common.vec_env import DummyVecEnv
 
+from finrl.experiments.timediff_banks import TICKERS, price_roundoff
 from finrl.experiments.timediff_calibration import calibrate_pilot, read_scores
 from finrl.experiments.timediff_common import (
     BATCH, N_ENVS, N_STEPS, digest, now, parameter_hash, save_plan, se, serial, sha, shared_sources, write_json,
@@ -33,7 +34,6 @@ from finrl.experiments.timediff_paths import TIMEDIFF_ROOT
 
 ROOT=Path(__file__).resolve().parents[2]
 SOURCE=TIMEDIFF_ROOT / 'outputs/dow10/conditional/scenario_pilot/loss_ablation_20261115/lambda_0p5/generation'
-TICKERS=['AAPL','AMGN','CRM','CSCO','IBM','INTC','MSFT','NKE','VZ','WMT']
 EVENTS=['crash_2020','rebound_2020','bear_2022']
 CASES=[f'{e}_{error}_f0' for e in EVENTS for error in ('E0','E1')]
 FEE=.0025
@@ -71,19 +71,6 @@ def observations(prices,day,weights):
     cube=np.asarray(prices[:,day:day+50],dtype=np.float64).transpose(0,3,2,1)
     denominator=prices[:,day+49,:,0][:,None,:,None]
     return {'state':(cube/denominator).astype(np.float32),'last_action':np.asarray(weights,dtype=np.float32)}
-
-
-def price_roundoff(values):
-    """Snap only source floating-point HLC discrepancies below 1e-9 relative."""
-    assert np.isfinite(values).all() and (values>0).all()
-    close=values[...,0]
-    bad_high=values[...,1]<close;bad_low=values[...,2]>close
-    assert (values[...,1]>=close*(1-1e-9)).all()
-    assert (values[...,2]<=close*(1+1e-9)).all()
-    counts={'high_roundoff_snaps':int(bad_high.sum()),'low_roundoff_snaps':int(bad_low.sum()),'relative_tolerance':1e-9}
-    values[...,1]=np.maximum(values[...,1],close)
-    values[...,2]=np.minimum(values[...,2],close)
-    return counts
 
 
 def prepare(out,source=SOURCE):
