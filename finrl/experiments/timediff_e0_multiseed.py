@@ -21,11 +21,12 @@ import torch
 from stable_baselines3 import PPO
 from stable_baselines3.common.vec_env import DummyVecEnv
 from stable_baselines3.common.logger import configure
+from finrl.experiments.timediff_paths import EXPERIMENT_ROOT
 from finrl.experiments import timediff_random_k as k
 
 ROOT,SOURCE=k.ROOT,k.SOURCE
-PREVIOUS=Path('/mnt/sda/cwei1213/timediff_finrl/random_k_20261116')
-DEFAULT_OUT=Path('/mnt/sda/cwei1213/timediff_finrl/e0_10seeds_val2018_2019_20261116')
+PREVIOUS=EXPERIMENT_ROOT / 'random_k_20261116'
+DEFAULT_OUT=EXPERIMENT_ROOT / 'e0_10seeds_val2018_2019_20261116'
 EVENTS=k.EVENTS
 CASES=[f'{event}_E0_f0' for event in EVENTS]
 SEEDS=list(range(1,11))

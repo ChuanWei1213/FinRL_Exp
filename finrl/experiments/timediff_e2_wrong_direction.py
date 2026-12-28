@@ -22,11 +22,12 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from finrl.experiments.timediff_paths import EXPERIMENT_ROOT
 from finrl.experiments import timediff_e1_analysts as e1
 
-GEN_ROOT = Path('/mnt/sda1/juliana/e2_wrong_direction/generation')
-DEFAULT_OUT = Path('/mnt/sda1/juliana/e2_wrong_direction/ppo')
-E1_OUT = Path('/mnt/sda1/juliana/e1_analysts/ppo')
+GEN_ROOT = EXPERIMENT_ROOT / 'e2_wrong_direction/generation'
+DEFAULT_OUT = EXPERIMENT_ROOT / 'e2_wrong_direction/ppo'
+E1_OUT = EXPERIMENT_ROOT / 'e1_analysts/ppo'
 E2_CASES = [f'{event}_E2_f{a}' for a in e1.ANALYSTS for event in e1.EVENTS]
 
 

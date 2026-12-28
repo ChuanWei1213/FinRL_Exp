@@ -7,6 +7,7 @@ and the fixed train-sample reward. Reads existing results only; writes to report
 from __future__ import annotations
 import importlib.util
 from pathlib import Path
+from finrl.experiments.timediff_paths import EXPERIMENT_ROOT
 import numpy as np
 import pandas as pd
 import matplotlib
@@ -15,8 +16,8 @@ import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
 
 HERE = Path(__file__).resolve().parent
-E1_OUT = Path('/mnt/sda1/juliana/e1_analysts/ppo')
-LONG_OUT = Path('/mnt/sda1/juliana/e0_1m/ppo')
+E1_OUT = EXPERIMENT_ROOT / 'e1_analysts/ppo'
+LONG_OUT = EXPERIMENT_ROOT / 'e0_1m/ppo'
 
 
 def _load(name, path):

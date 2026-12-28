@@ -20,11 +20,12 @@ from pathlib import Path
 
 import pandas as pd
 
+from finrl.experiments.timediff_paths import EXPERIMENT_ROOT
 from finrl.experiments import timediff_e1_analysts as e1
 
 UPDATES = 124  # 124 * 8,064 = 999,936 steps
-GEN_ROOT = Path('/mnt/sda1/juliana/e1_analysts/generation')
-DEFAULT_OUT = Path('/mnt/sda1/juliana/e0_1m/ppo')
+GEN_ROOT = EXPERIMENT_ROOT / 'e1_analysts/generation'
+DEFAULT_OUT = EXPERIMENT_ROOT / 'e0_1m/ppo'
 FIXED = {'final258k': 32, 'final600k': 74, 'final1M': 124}
 
 

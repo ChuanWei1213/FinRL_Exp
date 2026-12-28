@@ -6,6 +6,7 @@ report/*.csv, and writes report/fig*.png and report/tables.md. Does not train or
 from __future__ import annotations
 import argparse, json
 from pathlib import Path
+from finrl.experiments.timediff_paths import EXPERIMENT_ROOT
 import numpy as np
 import pandas as pd
 import matplotlib
@@ -331,7 +332,7 @@ def main(out, gen):
 
 if __name__ == '__main__':
     p = argparse.ArgumentParser()
-    p.add_argument('--out', default='/mnt/sda1/juliana/e1_analysts/ppo')
-    p.add_argument('--gen', default='/mnt/sda1/juliana/e1_analysts/generation')
+    p.add_argument('--out', default=str(EXPERIMENT_ROOT / 'e1_analysts/ppo'))
+    p.add_argument('--gen', default=str(EXPERIMENT_ROOT / 'e1_analysts/generation'))
     a = p.parse_args()
     main(a.out, a.gen)

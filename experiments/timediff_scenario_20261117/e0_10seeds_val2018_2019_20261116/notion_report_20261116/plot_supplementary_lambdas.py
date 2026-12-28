@@ -1,5 +1,6 @@
 """Two supplementary generation figures; leave the lambda .5 main image intact."""
 from pathlib import Path
+from finrl.experiments.timediff_paths import EXPERIMENT_ROOT, TIMEDIFF_ROOT
 import json
 import numpy as np
 import pandas as pd
@@ -10,8 +11,8 @@ from matplotlib import font_manager
 from matplotlib.patches import Rectangle
 
 P=Path(__file__).resolve().parent
-R=Path('/home/cwei1213/TimeDiff/outputs/dow10/conditional/scenario_pilot')
-SOURCES={.1:R/'run_20261114/generation',.5:R/'loss_ablation_20261115/lambda_0p5/generation',1.0:Path('/mnt/sda/cwei1213/timediff_finrl/lambda_extension_20261116/lambda_1p0/generation')}
+R=TIMEDIFF_ROOT / 'outputs/dow10/conditional/scenario_pilot'
+SOURCES={.1:R/'run_20261114/generation',.5:R/'loss_ablation_20261115/lambda_0p5/generation',1.0:EXPERIMENT_ROOT / 'lambda_extension_20261116/lambda_1p0/generation'}
 EVENTS=['crash_2020','rebound_2020','bear_2022']
 LABELS=['2020 急跌 E0','2020 反彈 E0','2022 熊市 E0']
 DATA={(lam,ev):pd.read_csv(path/(ev+'_E0_f0')/'train/candidates.csv') for lam,path in SOURCES.items() for ev in EVENTS}

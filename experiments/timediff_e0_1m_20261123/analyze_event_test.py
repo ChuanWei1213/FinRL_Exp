@@ -7,6 +7,7 @@ Return = 100 x net 21-day return (pp). Pairing within event and PPO seed; t inte
 from __future__ import annotations
 import argparse
 from pathlib import Path
+from finrl.experiments.timediff_paths import EXPERIMENT_ROOT
 import numpy as np
 import pandas as pd
 from scipy import stats
@@ -136,7 +137,7 @@ def main(out, e1_out):
 
 if __name__ == '__main__':
     p = argparse.ArgumentParser()
-    p.add_argument('--out', default='/mnt/sda1/juliana/e0_1m/ppo')
-    p.add_argument('--e1-out', default='/mnt/sda1/juliana/e1_analysts/ppo')
+    p.add_argument('--out', default=str(EXPERIMENT_ROOT / 'e0_1m/ppo'))
+    p.add_argument('--e1-out', default=str(EXPERIMENT_ROOT / 'e1_analysts/ppo'))
     a = p.parse_args()
     main(a.out, a.e1_out)

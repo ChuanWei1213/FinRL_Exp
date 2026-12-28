@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 from pathlib import Path
+from finrl.experiments.timediff_paths import EXPERIMENT_ROOT
 
 import numpy as np
 import pandas as pd
@@ -193,8 +194,8 @@ def main(outs, gen_roots, report):
 
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--out', nargs='+', default=['/mnt/sda1/juliana/e1_tolerance/ppo'])
-    p.add_argument('--generation-root', nargs='+', default=['/mnt/sda1/juliana/e1_tolerance/generation'])
+    p.add_argument('--out', nargs='+', default=[str(EXPERIMENT_ROOT / 'e1_tolerance/ppo')])
+    p.add_argument('--generation-root', nargs='+', default=[str(EXPERIMENT_ROOT / 'e1_tolerance/generation')])
     p.add_argument('--report', default=None, help='default: <first out>/report')
     a = p.parse_args()
     main(a.out, a.generation_root, a.report or str(Path(a.out[0]) / 'report'))

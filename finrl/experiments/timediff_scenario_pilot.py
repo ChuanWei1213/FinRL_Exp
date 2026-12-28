@@ -31,8 +31,10 @@ from stable_baselines3.common.torch_layers import BaseFeaturesExtractor
 from stable_baselines3.common.vec_env import DummyVecEnv
 from stable_baselines3.common.logger import configure
 
+from finrl.experiments.timediff_paths import TIMEDIFF_ROOT
+
 ROOT=Path(__file__).resolve().parents[2]
-SOURCE=Path('/home/cwei1213/TimeDiff/outputs/dow10/conditional/scenario_pilot/loss_ablation_20261115/lambda_0p5/generation')
+SOURCE=TIMEDIFF_ROOT / 'outputs/dow10/conditional/scenario_pilot/loss_ablation_20261115/lambda_0p5/generation'
 TICKERS=['AAPL','AMGN','CRM','CSCO','IBM','INTC','MSFT','NKE','VZ','WMT']
 EVENTS=['crash_2020','rebound_2020','bear_2022']
 CASES=[f'{e}_{error}_f0' for e in EVENTS for error in ('E0','E1')]

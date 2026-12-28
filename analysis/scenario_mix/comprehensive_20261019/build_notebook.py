@@ -1,12 +1,11 @@
 """Build and execute a read-only notebook from completed experiment artifacts.
 
-Use TimeDiff/.venv-spx/bin/python (nbformat/IPython already installed). Cells only
+Use the finrl_exp interpreter with nbformat and IPython. Cells only
 read saved tables/figures and never launch training, selection or test evaluation.
 """
 from datetime import datetime, timezone
 import json
 from pathlib import Path
-import subprocess
 import sys
 
 import nbformat as nb
@@ -19,9 +18,7 @@ DEST=Path(__file__).with_name("comparison.ipynb")
 
 
 def main():
-    if not DEST.exists():
-        subprocess.run([sys.executable,"/Users/chuanwei/.codex/skills/jupyter-notebook/scripts/new_notebook.py","--kind","experiment","--title","TimeDiff 尾部增權：完整 PPO 對照與 v2、v3 比較","--out",str(DEST)],check=True)
-    doc=nb.read(DEST,as_version=4)
+    doc = nb.read(DEST, as_version=4) if DEST.exists() else nb.v4.new_notebook()
     cells=[]
     md=lambda text:cells.append(nb.v4.new_markdown_cell(text))
     code=lambda text:cells.append(nb.v4.new_code_cell(text))

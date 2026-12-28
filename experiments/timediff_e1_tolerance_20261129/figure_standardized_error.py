@@ -14,6 +14,7 @@ import argparse
 import json
 import sys
 from pathlib import Path
+from finrl.experiments.timediff_paths import EXPERIMENT_ROOT, TIMEDIFF_ROOT
 
 import numpy as np
 import pandas as pd
@@ -21,7 +22,7 @@ import matplotlib.pyplot as plt
 
 from figure_relative_layouts import EVENTS, EN, VAR_COL, VAR_STYLE, VAR_EN, INK, INK2, GRID, NOTE  # same style
 
-TIMEDIFF = Path('/mnt/sda1/juliana/TimeDiff_e1')
+TIMEDIFF = TIMEDIFF_ROOT
 
 
 def historical_sd(start='2005-01-01', end='2017-12-31'):
@@ -81,7 +82,7 @@ def main(points, failures, forecasts, report):
 
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__)
-    root = Path('/mnt/sda1/juliana/e1_tolerance')
+    root = EXPERIMENT_ROOT / 'e1_tolerance'
     p.add_argument('--points', default=root / 'report_round3/tolerance_points.csv')
     p.add_argument('--failures', default=root / 'report_round3/generation_failures.csv')
     p.add_argument('--forecasts', default=root / 'generation/forecasts.csv')

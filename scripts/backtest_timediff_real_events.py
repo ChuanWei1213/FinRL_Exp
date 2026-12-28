@@ -20,9 +20,10 @@ import numpy as np
 import pandas as pd
 import torch
 from stable_baselines3 import PPO
+from finrl.experiments.timediff_paths import EXPERIMENT_ROOT
 from finrl.experiments import timediff_random_k as r
 
-STUDY=Path('/mnt/sda/cwei1213/timediff_finrl/random_k_20261116')
+STUDY=EXPERIMENT_ROOT / 'random_k_20261116'
 OUT=STUDY/'real_event_backtest_20261116'
 GROUPS=['R','H','C','D','cash','equal_weight']
 LABELS={'crash_2020':'2020 crash','rebound_2020':'2020 rebound','bear_2022':'2022 bear'}

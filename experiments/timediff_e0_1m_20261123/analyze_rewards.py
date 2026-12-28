@@ -14,6 +14,7 @@ Each value: mean over 10 seeds (sd across seeds). Writes report/ CSVs, figures, 
 from __future__ import annotations
 import argparse, json
 from pathlib import Path
+from finrl.experiments.timediff_paths import EXPERIMENT_ROOT
 import numpy as np
 import pandas as pd
 import matplotlib
@@ -191,8 +192,8 @@ def main(out, e1_out, partial):
 
 if __name__ == '__main__':
     p = argparse.ArgumentParser()
-    p.add_argument('--out', default='/mnt/sda1/juliana/e0_1m/ppo')
-    p.add_argument('--e1-out', default='/mnt/sda1/juliana/e1_analysts/ppo')
+    p.add_argument('--out', default=str(EXPERIMENT_ROOT / 'e0_1m/ppo'))
+    p.add_argument('--e1-out', default=str(EXPERIMENT_ROOT / 'e1_analysts/ppo'))
     p.add_argument('--partial', action='store_true', help='include unfinished jobs (progress check)')
     a = p.parse_args()
     main(a.out, a.e1_out, a.partial)

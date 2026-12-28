@@ -19,8 +19,8 @@ BATCH = ROOT / "results/scenario_mix/joint_missing_controls_seeds0_9_20261019_ru
 PRICES = TD / "datasets/dow10/prices_2004_2025.csv"
 for key in ["OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS", "NUMEXPR_NUM_THREADS", "VECLIB_MAXIMUM_THREADS", "BLIS_NUM_THREADS"]:
     os.environ[key] = "1"
-os.environ.setdefault("MPLCONFIGDIR", "/private/tmp/finrl-comprehensive-20261019/mpl")
-os.environ.setdefault("XDG_CACHE_HOME", "/private/tmp/finrl-comprehensive-20261019/cache")
+os.environ.setdefault("MPLCONFIGDIR", str(Path.home() / ".cache/finrl-comprehensive-20261019/mpl"))
+os.environ.setdefault("XDG_CACHE_HOME", str(Path.home() / ".cache/finrl-comprehensive-20261019/cache"))
 sys.modules.setdefault("quantstats", None)
 sys.path.insert(0, str(ROOT))
 

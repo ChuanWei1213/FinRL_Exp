@@ -60,7 +60,7 @@ def plot(frame):
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     import matplotlib.font_manager as fm
-    font = Path("/System/Library/Fonts/STHeiti Light.ttc")
+    font = Path("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc")
     if font.exists():
         fm.fontManager.addfont(str(font))
         plt.rcParams["font.family"] = fm.FontProperties(fname=str(font)).get_name()

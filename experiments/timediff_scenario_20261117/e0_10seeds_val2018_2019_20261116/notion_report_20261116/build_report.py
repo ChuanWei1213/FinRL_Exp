@@ -1,5 +1,6 @@
 """Compose native Notion Markdown and the local Markdown companion."""
 from pathlib import Path
+from finrl.experiments.timediff_paths import EXPERIMENT_ROOT, TIMEDIFF_ROOT
 import json,re,hashlib
 import pandas as pd
 
@@ -57,11 +58,11 @@ parts.append('圖 1｜每情境的 4,000 條訓練候選全部繪出；藍綠點
 parts.append(toggle('展開：λ=0.1 生成散布圖',
     image('06_lambda_0p1_generation_scatter')
     +'\n\n同樣使用三個 E0、每情境 4,000 個 train 候選與兩軸各 ±20% 門檻。急跌／反彈／熊市命中率為 75.55%／51.00%／18.45%；熊市保留 738／800 條，未達配額。補充圖採三版本共同座標範圍，完整呈現所有候選。'
-    +'\n\n來源：`/home/cwei1213/TimeDiff/outputs/dow10/conditional/scenario_pilot/run_20261114/generation`。'))
+    +f'\n\n來源：`{TIMEDIFF_ROOT}/outputs/dow10/conditional/scenario_pilot/run_20261114/generation`。'))
 parts.append(toggle('展開：λ=1.0 生成散布圖',
     image('07_lambda_1p0_generation_scatter')
     +'\n\n同樣使用三個 E0、每情境 4,000 個 train 候選與兩軸各 ±20% 門檻。急跌／反彈／熊市命中率為 2.88%／30.90%／52.15%；急跌僅保留 115／800 條，未達配額。補充圖採三版本共同座標範圍，完整呈現所有候選。本頁 PPO 結果仍使用 λ=0.5。'
-    +'\n\n來源：`/mnt/sda/cwei1213/timediff_finrl/lambda_extension_20261116/lambda_1p0/generation`。'))
+    +f'\n\n來源：`{EXPERIMENT_ROOT}/lambda_extension_20261116/lambda_1p0/generation`。'))
 rows=[]
 for ev in events:
     ds=gen[gen.event.eq(ev)].set_index('split')
@@ -181,8 +182,8 @@ parts.append(toggle('展開：來源、圖表數據與重現方式',
         ['[2] 真實 train log','e0_10seeds_val2018_2019_20261116/main_jobs.json 指定的 120 份 job.json、updates.csv。','只取主實驗 seeds 1–10，32 更新，共 3,840 點；計算前四次／末四次及相鄰上升比例。'],
         ['[3] 固定評估與選模','同研究資料夾 learning_curves.csv、selected_checkpoints.csv。','3,960 點（含初始化）固定 train／val 曲線；36/120 選到初始化。'],
         ['[4] 真實 test','同研究資料夾 test_per_seed.csv、test_daily_trades.csv、baselines.csv、baseline_daily.csv、paired_comparisons.csv。','240 筆模型結果、5,040 筆每日交易；從逐 seed 報酬重算配對差與 t 區間；原有 30 列配對結果逐列對齊。']])
-    +'\n\n**本機研究根目錄**\n\n`/mnt/sda/cwei1213/timediff_finrl/e0_10seeds_val2018_2019_20261116`\n\n'
-    '**本報告與圖表／CSV**\n\n`/mnt/sda/cwei1213/timediff_finrl/e0_10seeds_val2018_2019_20261116/notion_report_20261116`\n\n'
+    +f'\n\n**本機研究根目錄**\n\n`{EXPERIMENT_ROOT}/e0_10seeds_val2018_2019_20261116`\n\n'
+    f'**本報告與圖表／CSV**\n\n`{P}`\n\n'
     '**重現計算**（讀取既有結果，不重新訓練）\n\n```bash\n/opt/anaconda3/envs/finrl_exp/bin/python build_analysis.py\n/opt/anaconda3/envs/finrl_exp/bin/python build_report.py\n```\n\n'
     '資料包含每張圖的數據、配對效果表、分析腳本、本機 Markdown 及輸入 SHA-256 清單。原始 checkpoint 與訓練結果留在本機；Notion 的附圖是直接上傳，無需依賴本機檔案連線。\n\n圖 5 曝險補充：每日每個 seed 的股票／現金權重、目標權重與曝險變動（5,040 列；比例以 0–1 表示）。\n\n@@ASSET:figure5_exposure_per_seed.csv@@\n\n@@ASSET:report_evidence.zip@@'))
 

@@ -50,55 +50,63 @@ def _stat_signature(path: Path) -> tuple[int, int, int, int, int]:
 
 
 class SourceDigestRegistry:
-    """Hash each immutable source once and reject mid-suite mutations."""
+    """Pin the first digest of each source and reject mid-suite mutations."""
 
     def __init__(self) -> None:
         self._records: dict[Path, tuple[tuple[int, int, int, int, int], str]] = {}
         self.files_hashed = 0
         self.bytes_hashed = 0
         self.memory_hits = 0
+        self.content_checks = 0
 
-    def digest(self, path: str | Path) -> str:
-        resolved = Path(path).resolve()
-        signature = _stat_signature(resolved)
-        existing = self._records.get(resolved)
-        if existing is not None:
-            if existing[0] != signature:
-                raise RuntimeError(
-                    f"Source file changed during experiment suite: {resolved}"
-                )
-            self.memory_hits += 1
-            return existing[1]
-
+    @staticmethod
+    def _read_digest(resolved: Path, signature: tuple[int, ...]) -> str:
         digest = hashlib.sha256()
-        size = 0
         with resolved.open("rb") as handle:
             for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-                size += len(chunk)
                 digest.update(chunk)
         if _stat_signature(resolved) != signature:
             raise RuntimeError(
                 f"Source file changed while it was being hashed: {resolved}"
             )
-        value = digest.hexdigest()
+        return digest.hexdigest()
+
+    def digest(self, path: str | Path) -> str:
+        resolved = Path(path).resolve()
+        existing = self._records.get(resolved)
+        if existing is not None:
+            self._verify(resolved, *existing)
+            self.memory_hits += 1
+            return existing[1]
+
+        signature = _stat_signature(resolved)
+        value = self._read_digest(resolved, signature)
         self._records[resolved] = (signature, value)
         self.files_hashed += 1
-        self.bytes_hashed += size
+        self.bytes_hashed += signature[2]
         return value
+
+    def _verify(self, resolved: Path, signature: tuple[int, ...], expected: str) -> None:
+        # A same-size rewrite can leave both timestamps unchanged within one
+        # filesystem tick. Metadata can reject a change but cannot prove equality.
+        if _stat_signature(resolved) == signature:
+            self.content_checks += 1
+            if self._read_digest(resolved, signature) == expected:
+                return
+        raise RuntimeError(f"Source file changed during experiment suite: {resolved}")
 
     def assert_unchanged(self, path: str | Path) -> None:
         resolved = Path(path).resolve()
         existing = self._records.get(resolved)
-        if existing is not None and existing[0] != _stat_signature(resolved):
-            raise RuntimeError(
-                f"Source file changed during experiment suite: {resolved}"
-            )
+        if existing is not None:
+            self._verify(resolved, *existing)
 
     def statistics(self) -> dict[str, int]:
         return {
             "raw_files_hashed": self.files_hashed,
             "raw_bytes_hashed": self.bytes_hashed,
             "raw_digest_memory_hits": self.memory_hits,
+            "raw_digest_content_checks": self.content_checks,
         }
 
 

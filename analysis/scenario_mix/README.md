@@ -1,5 +1,7 @@
 # Scenario-mix 結果分析
 
+在本機執行下列命令前，請先啟用 `conda activate finrl_exp`。
+
 此目錄放置已完成實驗的彙整、比較、繪圖與研究 notebook。訓練、模型選擇與重新執行策略回測請使用 [正式實驗入口](../../finrl/experiments/README_scenario_mix.md)；共用紀錄對齊仍由 `finrl.experiments.scenario_mix_reporting` 提供。
 
 ## 分析入口
@@ -26,21 +28,21 @@
 例如，對既有結果的**工作副本**執行：
 
 ```bash
-venv/bin/python -m analysis.scenario_mix.summarize_scenario_mix \
-  --root /private/tmp/scenario_mix_work/v1
+python -m analysis.scenario_mix.summarize_scenario_mix \
+  --root $HOME/.cache/scenario_mix_work/v1
 
-venv/bin/python -m analysis.scenario_mix.compare_selection_metrics \
-  --run final_value=/private/tmp/scenario_mix_work/v1:/private/tmp/scenario_mix_work/v1_test2025 \
-  --run sharpe=/private/tmp/scenario_mix_work/v2_sharpe:/private/tmp/scenario_mix_work/v2_sharpe_test2025 \
-  --out /private/tmp/scenario_mix_work/compare_selection
+python -m analysis.scenario_mix.compare_selection_metrics \
+  --run final_value=$HOME/.cache/scenario_mix_work/v1:$HOME/.cache/scenario_mix_work/v1_test2025 \
+  --run sharpe=$HOME/.cache/scenario_mix_work/v2_sharpe:$HOME/.cache/scenario_mix_work/v2_sharpe_test2025 \
+  --out $HOME/.cache/scenario_mix_work/compare_selection
 
-venv/bin/python -m analysis.scenario_mix.plot_reward_curves \
-  --root /private/tmp/scenario_mix_work/v2_rewardlog
+python -m analysis.scenario_mix.plot_reward_curves \
+  --root $HOME/.cache/scenario_mix_work/v2_rewardlog
 
-venv/bin/python -m analysis.scenario_mix.compare_checkpoint_runs \
-  --run train_cost=/private/tmp/scenario_mix_work/v2_rewardlog \
-  --run train_nocost=/private/tmp/scenario_mix_work/v3_nocost \
-  --out /private/tmp/scenario_mix_work/compare_train_cost
+python -m analysis.scenario_mix.compare_checkpoint_runs \
+  --run train_cost=$HOME/.cache/scenario_mix_work/v2_rewardlog \
+  --run train_nocost=$HOME/.cache/scenario_mix_work/v3_nocost \
+  --out $HOME/.cache/scenario_mix_work/compare_train_cost
 ```
 
 這些路徑是範例，需先準備工作副本。工具仍會依原行為覆寫同名衍生 CSV／圖表；搬移本身沒有重建任何歷史報表。
@@ -50,21 +52,21 @@ venv/bin/python -m analysis.scenario_mix.compare_checkpoint_runs \
 `run_trf_ablation.py` 在不同 process 執行舊模型重測，以及新舊 TRF 各 15 組的完整重訓。舊版交易 `step` 取自 `8fa237e3` 的 parent，只在實驗 process 內暫時切換，不改寫正式環境或歷史結果。
 
 ```bash
-MPLCONFIGDIR=/private/tmp/finrl-trf-mpl \
-XDG_CACHE_HOME=/private/tmp/finrl-trf-cache \
-venv/bin/python -m analysis.scenario_mix.run_trf_ablation \
+MPLCONFIGDIR=$HOME/.cache/finrl-trf-mpl \
+XDG_CACHE_HOME=$HOME/.cache/finrl-trf-cache \
+python -m analysis.scenario_mix.run_trf_ablation \
   --prices ../TimeDiff/datasets/dow10/prices_2004.csv \
   --test-prices ../TimeDiff/datasets/dow10/prices_2004_2025.csv \
   --synthetic ../TimeDiff/outputs/dow10/conditional/fixed_scenarios/legacy/rl_paths/paths.npz \
   --out results/scenario_mix/trf_ablation_20261011 --workers 8
 
-venv/bin/python -m analysis.scenario_mix.summarize_trf_ablation \
+python -m analysis.scenario_mix.summarize_trf_ablation \
   --root results/scenario_mix/trf_ablation_20261011
 
-venv/bin/python -m analysis.scenario_mix.plot_trf_ablation \
+python -m analysis.scenario_mix.plot_trf_ablation \
   --report results/scenario_mix/trf_ablation_20261011/report
 
-venv/bin/python -m analysis.scenario_mix.audit_trf_ablation \
+python -m analysis.scenario_mix.audit_trf_ablation \
   --root results/scenario_mix/trf_ablation_20261011
 ```
 
@@ -101,8 +103,8 @@ Notebook 產出的 CSV／圖仍寫入 `analysis/scenario_mix_v1_export/`，不�
 ## 驗證
 
 ```bash
-MPLBACKEND=Agg MPLCONFIGDIR=/private/tmp/scenario-mix-mpl \
-  venv/bin/python -m pytest \
+MPLBACKEND=Agg MPLCONFIGDIR=$HOME/.cache/scenario-mix-mpl \
+  python -m pytest \
   unit_tests/analysis/test_scenario_mix_tools.py \
   unit_tests/experiments/test_scenario_mix_reporting.py -q
 ```

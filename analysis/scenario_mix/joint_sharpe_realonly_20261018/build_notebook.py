@@ -13,10 +13,10 @@ TARGET = HERE / "comparison.ipynb"
 
 
 def main():
-    os.environ.setdefault("IPYTHONDIR", "/private/tmp/finrl-joint-sharpe-ipython")
+    os.environ.setdefault("IPYTHONDIR", str(Path.home() / ".cache/finrl-joint-sharpe-ipython"))
     Path(os.environ["IPYTHONDIR"]).mkdir(parents=True, exist_ok=True)
-    os.environ.setdefault("XDG_CACHE_HOME", "/private/tmp/finrl-joint-sharpe-cache")
-    os.environ.setdefault("MPLCONFIGDIR", "/private/tmp/finrl-joint-sharpe-mpl")
+    os.environ.setdefault("XDG_CACHE_HOME", str(Path.home() / ".cache/finrl-joint-sharpe-cache"))
+    os.environ.setdefault("MPLCONFIGDIR", str(Path.home() / ".cache/finrl-joint-sharpe-mpl"))
     Path(os.environ["XDG_CACHE_HOME"]).mkdir(parents=True, exist_ok=True)
     nb = nbf.read(TARGET, as_version=4)
     md = nbf.v4.new_markdown_cell
@@ -137,14 +137,14 @@ display(diagnostic[["group", "stage", "nominal_timesteps", "largest_mean_asset",
 在 FinRL_Exp 專案根目錄重建分析（不會訓練）：
 
 ```bash
-venv/bin/python -B analysis/scenario_mix/joint_sharpe_realonly_20261018/analyze.py audit
-venv/bin/python -B analysis/scenario_mix/joint_sharpe_realonly_20261018/analyze.py evaluate
-venv/bin/python -B analysis/scenario_mix/joint_sharpe_realonly_20261018/analyze.py summarize
-venv/bin/python -B analysis/scenario_mix/joint_sharpe_realonly_20261018/diagnose_seed8.py
+python -B analysis/scenario_mix/joint_sharpe_realonly_20261018/analyze.py audit
+python -B analysis/scenario_mix/joint_sharpe_realonly_20261018/analyze.py evaluate
+python -B analysis/scenario_mix/joint_sharpe_realonly_20261018/analyze.py summarize
+python -B analysis/scenario_mix/joint_sharpe_realonly_20261018/diagnose_seed8.py
 python -B analysis/scenario_mix/joint_sharpe_realonly_20261018/build_notebook.py
 ```
 
-最後一行需使用已安裝 pandas、IPython、nbformat 與 Jinja2 的 Python；本機以 TimeDiff 的 `.venv-spx` 建置 notebook，PPO 訓練與模型重播仍使用 FinRL 的 venv。
+請先啟用 `finrl_exp` 環境。製作 notebook 需要 pandas、IPython、nbformat 與 Jinja2。
 
 執行驗證採單一 IPython 行程依序執行所有 cells，保留狀態與顯示輸出；不需要啟動 Jupyter kernel 或綁定本機 socket。
 """),

@@ -1,5 +1,6 @@
 """Reproduce this report from frozen generation / main-job artifacts. No training."""
 from pathlib import Path
+from finrl.experiments.timediff_paths import TIMEDIFF_ROOT
 import hashlib
 import json
 import numpy as np
@@ -14,7 +15,7 @@ from matplotlib.backends.backend_pdf import PdfPages
 
 OUT = Path(__file__).resolve().parent
 STUDY = OUT.parent
-GEN = Path('/home/cwei1213/TimeDiff/outputs/dow10/conditional/scenario_pilot/loss_ablation_20261115/lambda_0p5/generation')
+GEN = TIMEDIFF_ROOT / 'outputs/dow10/conditional/scenario_pilot/loss_ablation_20261115/lambda_0p5/generation'
 EVENTS = ['crash_2020', 'rebound_2020', 'bear_2022']
 LABELS = dict(zip(EVENTS, ['2020 急跌', '2020 反彈', '2022 熊市']))
 GROUPS = ['R', 'H', 'C', 'D']
@@ -45,7 +46,7 @@ def save(fig, name):
 
 # Generation: three E0 only, retain original split labels for provenance.
 forecasts = csv(GEN/'forecasts.csv')
-prices=csv(Path('/home/cwei1213/TimeDiff/datasets/dow10/prices_2004.csv'))
+prices=csv(TIMEDIFF_ROOT / 'datasets/dow10/prices_2004.csv')
 close=prices.pivot(index='date',columns='tic',values='close').sort_index()
 log_returns=np.log(close/close.shift(1))
 event_corr={}

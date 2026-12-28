@@ -33,8 +33,8 @@ SEEDS = list(range(10))
 
 # Match the invocation-only workaround used during both training batches.
 sys.modules.setdefault("quantstats", None)
-os.environ.setdefault("MPLCONFIGDIR", "/private/tmp/finrl-joint-sharpe-mpl")
-os.environ.setdefault("XDG_CACHE_HOME", "/private/tmp/finrl-joint-sharpe-cache")
+os.environ.setdefault("MPLCONFIGDIR", str(Path.home() / ".cache/finrl-joint-sharpe-mpl"))
+os.environ.setdefault("XDG_CACHE_HOME", str(Path.home() / ".cache/finrl-joint-sharpe-cache"))
 Path(os.environ["XDG_CACHE_HOME"]).mkdir(parents=True, exist_ok=True)
 for variable in ["OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS", "VECLIB_MAXIMUM_THREADS", "NUMEXPR_NUM_THREADS"]:
     os.environ[variable] = "1"
@@ -331,7 +331,7 @@ def plot(v, selected, pairs):
     import matplotlib.pyplot as plt
     import matplotlib.font_manager as fm
     import matplotlib.dates as mdates
-    font=Path("/System/Library/Fonts/STHeiti Light.ttc")
+    font=Path("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc")
     if font.exists():
         fm.fontManager.addfont(str(font))
         plt.rcParams["font.family"]=fm.FontProperties(fname=str(font)).get_name()

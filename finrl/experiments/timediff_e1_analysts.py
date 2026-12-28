@@ -30,12 +30,13 @@ import sys
 import numpy as np
 import pandas as pd
 
+from finrl.experiments.timediff_paths import EXPERIMENT_ROOT
 from finrl.experiments import timediff_e0_multiseed as e0
 from finrl.experiments import timediff_random_k as k
 
 ROOT = k.ROOT
-GEN_ROOT = Path('/mnt/sda1/juliana/e1_analysts/generation')
-DEFAULT_OUT = Path('/mnt/sda1/juliana/e1_analysts/ppo')
+GEN_ROOT = EXPERIMENT_ROOT / 'e1_analysts/generation'
+DEFAULT_OUT = EXPERIMENT_ROOT / 'e1_analysts/ppo'
 E0_STUDY = ROOT / 'experiments/timediff_scenario_20261117/e0_10seeds_val2018_2019_20261116'
 RANDOM_K_STUDY = ROOT / 'experiments/timediff_scenario_20261117/development/random_k_20261116'
 EVENTS, TICKERS, BATCH, FEE = k.EVENTS, k.TICKERS, k.BATCH, k.FEE

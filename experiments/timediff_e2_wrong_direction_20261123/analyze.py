@@ -8,6 +8,7 @@ then a t interval over the 10 seeds. Writes report/*.csv, fig*.png and tables.md
 from __future__ import annotations
 import argparse
 from pathlib import Path
+from finrl.experiments.timediff_paths import EXPERIMENT_ROOT
 import numpy as np
 import pandas as pd
 import matplotlib
@@ -289,9 +290,9 @@ def main(e1_out, e2_out, gen1, gen2):
 
 if __name__ == '__main__':
     p = argparse.ArgumentParser()
-    p.add_argument('--e1-out', default='/mnt/sda1/juliana/e1_analysts/ppo')
-    p.add_argument('--e2-out', default='/mnt/sda1/juliana/e2_wrong_direction/ppo')
-    p.add_argument('--gen1', default='/mnt/sda1/juliana/e1_analysts/generation')
-    p.add_argument('--gen2', default='/mnt/sda1/juliana/e2_wrong_direction/generation')
+    p.add_argument('--e1-out', default=str(EXPERIMENT_ROOT / 'e1_analysts/ppo'))
+    p.add_argument('--e2-out', default=str(EXPERIMENT_ROOT / 'e2_wrong_direction/ppo'))
+    p.add_argument('--gen1', default=str(EXPERIMENT_ROOT / 'e1_analysts/generation'))
+    p.add_argument('--gen2', default=str(EXPERIMENT_ROOT / 'e2_wrong_direction/generation'))
     a = p.parse_args()
     main(a.e1_out, a.e2_out, a.gen1, a.gen2)

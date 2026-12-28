@@ -31,7 +31,7 @@ BASE_NOTE="統一修正後 TRF／交易成本 0.25%；本次每組 10 seeds，v2
 
 
 def style():
-    font=Path("/System/Library/Fonts/STHeiti Light.ttc")
+    font=Path("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc")
     if font.exists():
         fm.fontManager.addfont(str(font));plt.rcParams["font.family"]=fm.FontProperties(fname=str(font)).get_name()
     plt.rcParams.update({"axes.unicode_minus":False,"font.size":10,"axes.titlesize":12,"axes.labelsize":10,

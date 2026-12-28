@@ -81,7 +81,7 @@ Portfolio initial state：
 
 ## 3. 執行環境
 
-如果尚未建立環境：
+本機已有 `finrl_exp` 環境，請執行 `conda activate finrl_exp`。其他主機若尚未建立環境，可用以下方式安裝。
 
 ```bash
 python3 -m venv venv
@@ -92,7 +92,7 @@ pip install -e .
 確認 CLI：
 
 ```bash
-venv/bin/python -m finrl.experiments.run_synthetic_vs_real --help
+python -m finrl.experiments.run_synthetic_vs_real --help
 ```
 
 Server 上建議在 terminal 執行 runner；notebook 只負責載入結果與畫圖。長時間工作可放在 `tmux` 或其他 job scheduler 內，避免 SSH 中斷時一起停止。
@@ -102,7 +102,7 @@ Server 上建議在 terminal 執行 runner；notebook 只負責載入結果與�
 `--window` 使用的是完整 window name。可先用以下程式列出目前 config 會產生的 windows：
 
 ```bash
-venv/bin/python - <<'PY'
+python - <<'PY'
 from pathlib import Path
 
 from finrl.experiments.synthetic_vs_real import load_experiment_config
@@ -136,7 +136,7 @@ PY
 先跑 smoke。預設設定為 2 seeds、4,096 timesteps、含手續費：
 
 ```bash
-venv/bin/python -m finrl.experiments.run_synthetic_vs_real \
+python -m finrl.experiments.run_synthetic_vs_real \
   --config configs/synthetic_vs_real.json \
   --mode smoke \
   --stage all \
@@ -146,7 +146,7 @@ venv/bin/python -m finrl.experiments.run_synthetic_vs_real \
 建議第一次只跑第一個 window，確認整條 data → train → validation → independent/continuous test → artifacts 流程：
 
 ```bash
-venv/bin/python -m finrl.experiments.run_synthetic_vs_real \
+python -m finrl.experiments.run_synthetic_vs_real \
   --config configs/synthetic_vs_real.json \
   --mode smoke \
   --ticker-group chosen_10 \
@@ -157,7 +157,7 @@ venv/bin/python -m finrl.experiments.run_synthetic_vs_real \
 `no_fee` 與 `with_fee`：
 
 ```bash
-venv/bin/python -m finrl.experiments.run_synthetic_vs_real \
+python -m finrl.experiments.run_synthetic_vs_real \
   --config configs/synthetic_vs_real.json \
   --mode full \
   --stage all \
@@ -168,7 +168,7 @@ venv/bin/python -m finrl.experiments.run_synthetic_vs_real \
 Real+Synthetic PPO runs；smoke/full 都固定 seed `0` 與 fee `0.0025`：
 
 ```bash
-venv/bin/python -m finrl.experiments.run_synthetic_vs_real \
+python -m finrl.experiments.run_synthetic_vs_real \
   --config configs/synthetic_vs_real.json \
   --study path-count \
   --mode smoke \
@@ -185,18 +185,18 @@ baseline 仍會保留：
 
 ```bash
 # Standard：只訓練指定 models
-venv/bin/python -m finrl.experiments.run_synthetic_vs_real \
+python -m finrl.experiments.run_synthetic_vs_real \
   --study standard \
   --include-dataset nsdiff__50_paths \
   --include-dataset timediff__50_paths
 
 # Path-count：source model ID 會選取該 source 的全部 counts
-venv/bin/python -m finrl.experiments.run_synthetic_vs_real \
+python -m finrl.experiments.run_synthetic_vs_real \
   --study path-count \
   --include-dataset nsdiff__500_paths
 
 # 也可排除單一完整 variant ID
-venv/bin/python -m finrl.experiments.run_synthetic_vs_real \
+python -m finrl.experiments.run_synthetic_vs_real \
   --study path-count \
   --exclude-dataset nsdiff__500_paths__first_10_paths
 ```
@@ -208,7 +208,7 @@ venv/bin/python -m finrl.experiments.run_synthetic_vs_real \
 只跑特定 ticker group：
 
 ```bash
-venv/bin/python -m finrl.experiments.run_synthetic_vs_real \
+python -m finrl.experiments.run_synthetic_vs_real \
   --mode smoke \
   --ticker-group chosen_10
 ```
@@ -216,7 +216,7 @@ venv/bin/python -m finrl.experiments.run_synthetic_vs_real \
 `--ticker-group` 與 `--window` 都可以重複指定：
 
 ```bash
-venv/bin/python -m finrl.experiments.run_synthetic_vs_real \
+python -m finrl.experiments.run_synthetic_vs_real \
   --mode smoke \
   --window wf_504_126_63_000__test_20200706_20201001 \
   --window wf_504_126_63_001__test_20201002_20201231
@@ -232,18 +232,18 @@ venv/bin/python -m finrl.experiments.run_synthetic_vs_real \
 - `--exclude-dataset <id>`：排除指定 variant 或 source model；可重複指定，不能與 include 同時使用。
 - `--quiet`：隱藏 tqdm progress bar，保留狀態訊息；適合寫入 server log。
 - `--force-retrain`：在 `all/train` 重新訓練；同時略過 evaluation cache。搭配 `evaluate` 時保留模型、只強制重算 evaluation。Fingerprint cache 仍可使用，因為它不包含模型訓練結果。
-- `--no-cache`：不讀寫 training、evaluation 或 persistent fingerprint cache；同一 process 內仍會去重 source SHA 與 fingerprint 工作。模型寫到該實驗的 `uncached_runs/`，正式結果檔照常產生。
+- `--no-cache`：不讀寫 training、evaluation 或 persistent fingerprint cache；同一 process 內仍會共用 fingerprint 結果並核對來源檔內容。模型寫到該實驗的 `uncached_runs/`，正式結果檔照常產生。
 
 若要明確分兩階段執行：
 
 ```bash
-venv/bin/python -m finrl.experiments.run_synthetic_vs_real \
+python -m finrl.experiments.run_synthetic_vs_real \
   --config configs/synthetic_vs_real.json \
   --mode full \
   --stage train \
   --workers 4
 
-venv/bin/python -m finrl.experiments.run_synthetic_vs_real \
+python -m finrl.experiments.run_synthetic_vs_real \
   --config configs/synthetic_vs_real.json \
   --mode full \
   --stage evaluate
@@ -259,7 +259,7 @@ progress bars。Evaluation 另有每個 window 的 independent bar，以及 suit
 
 ```bash
 tmux new -s finrl-svr
-venv/bin/python -m finrl.experiments.run_synthetic_vs_real \
+python -m finrl.experiments.run_synthetic_vs_real \
   --config configs/synthetic_vs_real.json \
   --mode full \
   --quiet
@@ -295,12 +295,10 @@ Fingerprint 的持久化衍生 cache 位於：
 results/ppo_synthetic_vs_real/fingerprint_cache/v1/
 ```
 
-每次 suite 都會對每個 source file 完整計算一次 raw SHA-256，並在 hash 前後
-檢查檔案狀態；同一 suite 中途改檔會立即失敗。SHA、ordered source topology
-與 train/validation 日期共同定位已算過的 semantic/legacy fingerprint，因此
-warm run 不需再次做 Decimal canonical CSV parsing。單一 process 內，同一檔案
-即使被多個 windows、training groups 或 nested path prefixes 使用，也只計算
-一次 raw SHA；nested prefixes 會共用共同前綴的 canonical parsing。
+每次 suite 首次讀取來源檔時，會記下 SHA-256 和檔案狀態。後續讀取若發現狀態改變，
+就立即停止。即使大小和時間戳相同，也會分段讀取並核對內容，以偵測短時間內的同大小改寫。
+`raw_files_hashed` 計算首次登記的檔案數，`raw_digest_content_checks` 計算後續內容複查次數。
+相同 SHA、來源順序和訓練日期仍可沿用快取，省下重複解析 CSV 的成本。
 
 Training 第一輪先建立輕量 identity 並檢查所有 runs。若 `--stage train` 全部
 cache hit，且既有 `data_summary.csv`、`scale_summary.csv` 完整，就不讀 synthetic
@@ -430,7 +428,7 @@ plot_continuous_equity_curves(
 
 ## 9. 常見錯誤
 
-- `No module named 'gym'`：請先確認 server 已同步最新版；portfolio optimization base environment 現在會在 legacy Gym 缺少時自動 fallback 至 Gymnasium。完整 FinRL 環境仍可執行 `venv/bin/python -m pip install "gym==0.26.2"`，重新依 `requirements.txt` 建立環境也會安裝此版本。
+- `No module named 'gym'`：請先確認 server 已同步最新版；portfolio optimization base environment 現在會在 legacy Gym 缺少時自動 fallback 至 Gymnasium。完整 FinRL 環境仍可執行 `python -m pip install "gym==0.26.2"`，重新依 `requirements.txt` 建立環境也會安裝此版本。
 - `No module named 'alpaca_trade_api'`：Synthetic-vs-Real runner 不使用 Alpaca；目前 `finrl` 已將 paper-trading entry point 改為 lazy import。請確認 server 使用包含此修改的版本，並從專案根目錄執行。只有另外使用 Alpaca paper trading 時才需要執行 `pip install "alpaca_trade_api>=2.1.0"`。
 - `Synthetic dataset directory not found`：`synthetic_datasets[ticker_group]` 與實際 `dataset_id` 目錄不一致。
 - `No synthetic paths found`：model 下沒有符合 `path*.csv` 的檔案。
@@ -442,3 +440,18 @@ plot_continuous_equity_curves(
 ## TimeDiff 情境實驗
 
 三個 E0 情境、TimeDiff λ=0.5、隨機插入 0–21 日與 PPO 10 seeds 的設定、結果、圖表及來源索引，見 [實驗紀錄](../../experiments/timediff_scenario_20261117/README.md)。主流程入口為 `python -m finrl.experiments.timediff_e0_multiseed`。
+
+### TimeDiff 與 PPO 的共用目錄
+
+本機從相鄰的 `../TimeDiff` 載入資料。若原始碼放在別處，可設定 `TIMEDIFF_ROOT`。
+兩個專案都讀取 `TIMEDIFF_FINRL_ROOT`。本機預設使用 `/mnt/sda/$USER/timediff_finrl`，
+沒有對應資料碟目錄的主機會使用 `~/timediff_finrl`。可用以下命令確認實際位置。
+
+```bash
+/opt/anaconda3/envs/finrl_exp/bin/python -m finrl.experiments.timediff_paths
+```
+
+E1 和 E2 分別從 `e1_analysts/generation` 和 `e2_wrong_direction/generation` 讀取
+`f0` 到 `f4`。E0 長訓練沿用 E1 的輸入。各實驗的 PPO 結果放在各自的 `ppo` 子目錄。
+啟動腳本可用 `PY`、`GEN`、`OUT` 覆寫預設值。E2 另可設定 `E1_OUT`、`E1_LOG` 和
+`GEN_LOG`，啟動前會等待 E1 和 E2 生成日誌分別出現 `ALL DONE` 和 `GEN DONE`。

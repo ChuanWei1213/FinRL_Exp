@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
+from finrl.experiments.timediff_paths import EXPERIMENT_ROOT
 
 import numpy as np
 import pandas as pd
@@ -111,10 +112,10 @@ def main(out, gen_root, base_out, single_points, report):
 
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--out', default='/mnt/sda1/juliana/e1_tolerance/ppo_corners')
-    p.add_argument('--generation-root', default='/mnt/sda1/juliana/e1_tolerance/generation_corners')
-    p.add_argument('--base-out', default='/mnt/sda1/juliana/e1_tolerance/ppo')
-    p.add_argument('--single-points', default='/mnt/sda1/juliana/e1_tolerance/report_round3/tolerance_points.csv')
-    p.add_argument('--report', default='/mnt/sda1/juliana/e1_tolerance/report_corners')
+    p.add_argument('--out', default=str(EXPERIMENT_ROOT / 'e1_tolerance/ppo_corners'))
+    p.add_argument('--generation-root', default=str(EXPERIMENT_ROOT / 'e1_tolerance/generation_corners'))
+    p.add_argument('--base-out', default=str(EXPERIMENT_ROOT / 'e1_tolerance/ppo'))
+    p.add_argument('--single-points', default=str(EXPERIMENT_ROOT / 'e1_tolerance/report_round3/tolerance_points.csv'))
+    p.add_argument('--report', default=str(EXPERIMENT_ROOT / 'e1_tolerance/report_corners'))
     a = p.parse_args()
     main(a.out, a.generation_root, a.base_out, a.single_points, a.report)

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 from pathlib import Path
+from finrl.experiments.timediff_paths import EXPERIMENT_ROOT
 
 import numpy as np
 import pandas as pd
@@ -96,7 +97,7 @@ def main(points, failures, report, test_dirs):
 
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__)
-    root = Path('/mnt/sda1/juliana/e1_tolerance/report_round3')
+    root = EXPERIMENT_ROOT / 'e1_tolerance/report_round3'
     p.add_argument('--points', default=root / 'tolerance_points.csv')
     p.add_argument('--failures', default=root / 'generation_failures.csv')
     p.add_argument('--report', default=root)

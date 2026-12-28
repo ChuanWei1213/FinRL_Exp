@@ -133,6 +133,21 @@ def test_digest_registry_rejects_source_changed_during_suite(tmp_path):
         registry.digest(synthetic)
 
 
+@pytest.mark.parametrize("method", ["digest", "assert_unchanged"])
+def test_registry_detects_rewrite_with_identical_metadata(tmp_path, monkeypatch, method):
+    source = tmp_path / "prices.csv"
+    source.write_bytes(b"10,11,9\n")
+    signature = fingerprint_module._stat_signature(source)
+    monkeypatch.setattr(fingerprint_module, "_stat_signature", lambda path: signature)
+    registry = SourceDigestRegistry()
+    first = registry.digest(source)
+    assert registry.digest(source) == first
+    registry.assert_unchanged(source)
+    source.write_bytes(b"20,11,9\n")
+    with pytest.raises(RuntimeError, match="changed during experiment suite"):
+        getattr(registry, method)(source)
+
+
 def test_corrupt_persistent_entry_recomputes_safely(tmp_path, monkeypatch):
     _, synthetic, _ = _write_sources(tmp_path)
     cache_root = tmp_path / "fingerprint_cache"

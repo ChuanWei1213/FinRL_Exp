@@ -29,14 +29,15 @@ import time
 import numpy as np
 import pandas as pd
 
+from finrl.experiments.timediff_paths import EXPERIMENT_ROOT
 from finrl.experiments import timediff_e0_multiseed as e0
 from finrl.experiments import timediff_e1_analysts as e1
 
 ROOT = e1.ROOT
-GEN_ROOT = Path('/mnt/sda1/juliana/e1_tolerance/generation')
-DEFAULT_OUT = Path('/mnt/sda1/juliana/e1_tolerance/ppo')
-E1_BANKS = Path('/mnt/sda1/juliana/e1_analysts/ppo/banks')
-E0_LONG = Path('/mnt/sda1/juliana/e0_1m/ppo')
+GEN_ROOT = EXPERIMENT_ROOT / 'e1_tolerance/generation'
+DEFAULT_OUT = EXPERIMENT_ROOT / 'e1_tolerance/ppo'
+E1_BANKS = EXPERIMENT_ROOT / 'e1_analysts/ppo/banks'
+E0_LONG = EXPERIMENT_ROOT / 'e0_1m/ppo'
 EVENTS, BATCH, FEE = e1.EVENTS, e1.BATCH, e1.FEE
 SEEDS = list(range(1, 11))
 UPDATES = 74

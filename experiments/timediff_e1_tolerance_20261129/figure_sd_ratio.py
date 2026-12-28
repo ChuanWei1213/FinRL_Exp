@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 from pathlib import Path
+from finrl.experiments.timediff_paths import EXPERIMENT_ROOT
 
 import numpy as np
 import pandas as pd
@@ -79,7 +80,7 @@ def main(test_dirs, report):
 
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__)
-    root = Path('/mnt/sda1/juliana/e1_tolerance')
+    root = EXPERIMENT_ROOT / 'e1_tolerance'
     p.add_argument('--test-dirs', nargs='+', default=[root / x for x in ('ppo', 'ppo_ext80', 'ppo_ext100')])
     p.add_argument('--report', default=root / 'report_round3')
     a = p.parse_args()

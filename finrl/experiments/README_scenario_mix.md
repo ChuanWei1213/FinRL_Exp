@@ -1,5 +1,7 @@
 # Scenario-mix 實驗入口
 
+在本機執行下列命令前，請先啟用 `conda activate finrl_exp`。
+
 Scenario-mix 的正式訓練與回測由 `finrl.experiments` 提供。以下指令均在專案根目錄執行；相對資料與輸出路徑仍以目前工作目錄為準。
 
 ## 模組分工
@@ -33,8 +35,8 @@ Scenario-mix 的正式訓練與回測由 `finrl.experiments` 提供。以下指�
 一般訓練入口預設執行 A／B20／B50 × seeds 0／1／2，並以 validation final value 選模：
 
 ```bash
-venv/bin/python -m finrl.experiments.train_scenario_mix \
-  --prices ../TimeDiff/datasets/dow10/prices.csv \
+python -m finrl.experiments.train_scenario_mix \
+  --prices ../TimeDiff/datasets/dow10/prices_2004_2025.csv \
   --synthetic ../TimeDiff/outputs/dow10/conditional/fixed_scenarios/legacy/rl_paths/paths.npz \
   --out results/scenario_mix/new_run
 ```
@@ -42,7 +44,7 @@ venv/bin/python -m finrl.experiments.train_scenario_mix \
 記錄每個 episode 並保存所有 checkpoint；每個 process 執行一組 group／seed：
 
 ```bash
-venv/bin/python -m finrl.experiments.train_scenario_mix_logged \
+python -m finrl.experiments.train_scenario_mix_logged \
   --prices ../TimeDiff/datasets/dow10/prices_2004.csv \
   --synthetic ../TimeDiff/outputs/dow10/conditional/fixed_scenarios/legacy/rl_paths/paths.npz \
   --group B90 --p 0.9 --seed 2 \
@@ -52,7 +54,7 @@ venv/bin/python -m finrl.experiments.train_scenario_mix_logged \
 重新測試已選定模型。`--runs` 下每個子目錄須為單一 group／seed 的一般訓練輸出，包含 `config.json` 與 `<group>_seed<k>.zip`；這個入口不讀取 logged 入口的 `ckpt/` 格式：
 
 ```bash
-venv/bin/python -m finrl.experiments.evaluate_scenario_mix \
+python -m finrl.experiments.evaluate_scenario_mix \
   --runs results/scenario_mix/v1 \
   --prices ../TimeDiff/datasets/dow10/prices_2004_2025.csv \
   --test 2020-01-02 2025-12-31 \
@@ -62,7 +64,7 @@ venv/bin/python -m finrl.experiments.evaluate_scenario_mix \
 回測 logged 入口的全部 checkpoint；仍寫入 `--root/checkpoint_eval.csv`，若同名檔案存在仍會覆寫，與原入口相同：
 
 ```bash
-venv/bin/python -m finrl.experiments.evaluate_scenario_mix_checkpoints \
+python -m finrl.experiments.evaluate_scenario_mix_checkpoints \
   --root results/scenario_mix/new_logged_run \
   --prices ../TimeDiff/datasets/dow10/prices_2004_2025.csv
 ```
@@ -140,7 +142,7 @@ results/scenario_mix/joint_pr30_pr10_b50_run01/
 ## 驗證
 
 ```bash
-MPLCONFIGDIR=/private/tmp/scenario-mix-mpl venv/bin/python -m pytest \
+MPLCONFIGDIR=$HOME/.cache/scenario-mix-mpl python -m pytest \
   unit_tests/experiments/test_scenario_mix_entrypoints.py \
   unit_tests/experiments/test_scenario_mix_reporting.py \
   unit_tests/environments/test_portfolio_trf.py -q
@@ -151,7 +153,7 @@ MPLCONFIGDIR=/private/tmp/scenario-mix-mpl venv/bin/python -m pytest \
 只驗證批次排程、不訓練 PPO：
 
 ```bash
-PYTHONDONTWRITEBYTECODE=1 venv/bin/python -m pytest \
+PYTHONDONTWRITEBYTECODE=1 python -m pytest \
   unit_tests/experiments/test_scenario_mix_batch.py -q
 ```
 

@@ -20,9 +20,10 @@ import numpy as np
 import pandas as pd
 import torch
 from stable_baselines3 import PPO
+from finrl.experiments.timediff_paths import EXPERIMENT_ROOT
 from finrl.experiments import timediff_scenario_pilot as pilot
 
-STUDY = Path('/mnt/sda/cwei1213/timediff_finrl/steps1_3_20261115')
+STUDY = EXPERIMENT_ROOT / 'steps1_3_20261115'
 OUT = STUDY / 'reward_curves_20261115'
 GROUPS = ['R', 'H', 'C', 'D']
 EVENT_LABELS = {'crash_2020': '2020 crash', 'rebound_2020': '2020 rebound', 'bear_2022': '2022 bear'}

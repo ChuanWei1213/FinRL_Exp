@@ -26,7 +26,9 @@ def sha(path):
 def main():
     if BATCH.exists():
         raise FileExistsError(f"Refusing to start a duplicate batch: {BATCH}")
-    runtime = Path(tempfile.mkdtemp(prefix="finrl-realonly-20261018-", dir="/private/tmp"))
+    cache = Path.home() / ".cache"
+    cache.mkdir(exist_ok=True)
+    runtime = Path(tempfile.mkdtemp(prefix="finrl-realonly-20261018-", dir=cache))
     shutil.copy2(MIXED / "runtime/sitecustomize.py", runtime / "sitecustomize.py")
     (runtime / "mpl").mkdir()
     (runtime / "cache").mkdir()
