@@ -1,0 +1,32 @@
+{
+  "tickers": [
+    "SPY",
+    "VTI",
+    "QQQ",
+    "VUG",
+    "VTV",
+    "IJH",
+    "IWF",
+    "IVW",
+    "VGT",
+    "IJR"
+  ],
+  "source": "Yahoo Finance via yfinance",
+  "yfinance_version": "1.7.0",
+  "auto_adjust": true,
+  "downloaded_utc": "2026-12-28T14:42:53.953456+00:00",
+  "files": {
+    "prices_2004_2025.csv": {
+      "rows": 54110,
+      "first": "2004-07-01",
+      "last": "2025-12-31",
+      "sha256": "407d69f32585a514bcae3d4920969aab5fffe15050748461fcfd8b8d8104a49d"
+    },
+    "prices_2004.csv": {
+      "rows": 46590,
+      "first": "2004-07-01",
+      "last": "2022-12-30",
+      "sha256": "7ecf52d4204da29b82481a85ed8e8c36b39f6d1cdcd9278a2aec75c7d6c39976"
+    }
+  }
+}

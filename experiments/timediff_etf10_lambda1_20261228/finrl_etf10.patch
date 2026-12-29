@@ -1,0 +1,24 @@
+--- a/finrl/experiments/timediff_banks.py
++++ b/finrl/experiments/timediff_banks.py
+@@ -11,7 +11,7 @@
+ HISTORY = 71
+ HORIZON = 21
+ K_MAX = 21
+-TICKERS = ['AAPL', 'AMGN', 'CRM', 'CSCO', 'IBM', 'INTC', 'MSFT', 'NKE', 'VZ', 'WMT']
++TICKERS = ['SPY', 'VTI', 'QQQ', 'VUG', 'VTV', 'IJH', 'IWF', 'IVW', 'VGT', 'IJR']  # etf10_ijr order
+ PRICE_KEYS = ('close', 'high', 'low')
+ TRAIN_DATES = ('2005-01-01', '2017-12-31')
+ VALIDATION_DATES = ('2018-01-01', '2019-12-31')
+--- a/finrl/experiments/timediff_ppo.py
++++ b/finrl/experiments/timediff_ppo.py
+@@ -104,7 +104,9 @@
+     if config["group"] != "R":
+         fid = "H_historical" if config["group"] == "H" else config["case"]
+         syn = np.load(banks / f"{fid}_train.npy", mmap_mode="r")
+-        synval = np.load(banks / f"{fid}_validation.npy", mmap_mode="r")
++        # ETF10 run has train paths only; synthetic validation is a logged diagnostic, never used for selection.
++        synval_file = banks / f"{fid}_validation.npy"
++        synval = np.load(synval_file, mmap_mode="r") if synval_file.exists() else None
+     if not pilot:
+         train = real[np.linspace(0, len(real)-1, 64, dtype=int)]
+         if syn is not None:
